@@ -104,6 +104,7 @@
   </div>
   <div class="da">
    <label class="fl"><span>Projekt</span><select id="dProj"></select></label>
+   <label class="fl" id="dSecL" hidden><span>Abschnitt</span><select id="dSec"></select></label>
    <div class="fl"><label for="dDue"><span>Datum</span></label><input id="dDue" type="date">
     <div class="qds"><button type="button" data-qd="0">Heute</button><button type="button" data-qd="1">Morgen</button><button type="button" data-qd="nw">Nächste Woche</button><button type="button" data-qd="x">Kein Datum</button></div></div>
    <label class="fl"><span>Uhrzeit</span><input id="dTime" type="time"></label>
@@ -119,9 +120,20 @@
  <form id="pf" class="pad" autocomplete="off">
   <h3 id="pTitle">Neues Projekt</h3>
   <label class="fl"><span>Name</span><input id="pName" class="in" type="text" maxlength="60" required></label>
+  <label class="fl"><span>Liegt in Projekt</span><select id="pPar"></select></label>
+  <label class="fl"><span>Abschnitte, einer pro Zeile</span><textarea id="pSecs" class="in" rows="4" placeholder="z. B. Einkaufen&#10;Anrufen"></textarea></label>
   <div class="sw" id="pSw" role="radiogroup" aria-label="Farbe"></div>
   <div class="row"><button type="button" class="danger" id="pDel">Projekt löschen</button><button type="button" class="sec" id="pCancel">Abbrechen</button><button type="submit" class="pri">Speichern</button></div>
  </form>
+</dialog>
+
+<dialog id="ds" aria-label="Datum ändern">
+ <div class="pad">
+  <h3 id="dsT">Datum ändern</h3>
+  <div class="dsb" id="dsB"></div>
+  <label class="fl"><span>Anderes Datum</span><input id="dsDate" type="date"></label>
+  <div class="row"><button type="button" class="sec" id="dsClose">Abbrechen</button></div>
+ </div>
 </dialog>
 
 <dialog id="cf" aria-label="Bestätigen">

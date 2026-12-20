@@ -10,6 +10,12 @@ const LS = {
   set(k, v) { try { localStorage.setItem('hk.' + k, JSON.stringify(v)); } catch {} }
 };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const okId = s => typeof s === 'string' && /^[\w.~:@+-]{1,100}$/.test(s) && s !== '.' && s !== '..';
+// Schnelleingabe-Modus für das Pop-up der Mac-App (index.html?quick=1)
+const QUICK = new URLSearchParams(location.search).has('quick');
+const NATIVE = /HaekchenMac/.test(navigator.userAgent);
+const nativeMsg = m => { try { window.webkit?.messageHandlers?.haekchen?.postMessage(m); } catch {} };
+if (QUICK) document.documentElement.classList.add('quick');
 
 /* ---------- Datum ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -28,12 +34,15 @@ const short = s => { const d = pd(s); return d.getDate() + '. ' + MON[d.getMonth
 function dueLabel(s) { const n = diff(today(), s); if (n === 0) return 'Heute'; if (n === 1) return 'Morgen'; if (n === 2) return 'Übermorgen'; if (n === -1) return 'Gestern'; if (n > 2 && n < 7) return WD[pd(s).getDay()]; return short(s); }
 const nextWd = (w, incl) => { const t = today(), c = pd(t).getDay(); let n = (w - c + 7) % 7; if (n === 0 && !incl) n = 7; return addD(t, n); };
 const nextWork = s => { let d = s; while ([0, 6].includes(pd(d).getDay())) d = addD(d, 1); return d; };
+// n-ter Wochentag eines Monats (n = 5 heißt: der letzte)
+const nthIn = (y, m, wd, nth) => { const f = new Date(y, m, 1), last = new Date(y, m + 1, 0).getDate(); let d = 1 + (wd - f.getDay() + 7) % 7 + 7 * (nth - 1); while (d > last) d -= 7; return ymd(new Date(y, m, d)); };
+const nthOf = s => Math.min(5, Math.ceil(pd(s).getDate() / 7));
 
 /* ---------- Wiederholung ---------- */
 const REC = [['', 'Nie'], ['d1', 'Täglich'], ['wd1', 'Werktags'], ['w1', 'Wöchentlich'], ['w2', 'Alle 2 Wochen'], ['m1', 'Monatlich'], ['y1', 'Jährlich']];
 const recKey = r => r && r.u ? r.u + (r.n || 1) : '';
-function keyRec(k, due) { if (!k) return null; const m = String(k).match(/^(wd|d|w|m|y)(\d{1,3})$/); if (!m) return null; const r = { u: m[1], n: Math.max(1, +m[2]) }; if ((r.u === 'm' || r.u === 'y') && due) r.day = pd(due).getDate(); return r; }
-function normR(r) { if (!r || typeof r !== 'object') return null; const x = keyRec(recKey(r)); if (!x) return null; if (Number.isInteger(r.day) && r.day > 0 && r.day < 32) x.day = r.day; return x; }
+function keyRec(k, due) { if (!k) return null; const m = String(k).match(/^(wd|mw|d|w|m|y)(\d{1,3})$/); if (!m) return null; const r = { u: m[1], n: Math.max(1, +m[2]) }; if ((r.u === 'm' || r.u === 'y') && due) r.day = pd(due).getDate(); if (r.u === 'mw' && due) r.nth = nthOf(due); return r; }
+function normR(r) { if (!r || typeof r !== 'object') return null; const x = keyRec(recKey(r)); if (!x) return null; if (Number.isInteger(r.day) && r.day > 0 && r.day < 32) x.day = r.day; if (x.u === 'mw' && Number.isInteger(r.nth) && r.nth > 0 && r.nth < 6) x.nth = r.nth; return x; }
 function recText(r, due) {
   if (!r) return ''; const n = r.n || 1;
   if (r.u === 'wd') return 'werktags';
@@ -41,17 +50,18 @@ function recText(r, due) {
   if (r.u === 'w') { const w = due ? WD[pd(due).getDay()] : ''; return n === 1 ? (w ? 'jeden ' + w : 'wöchentlich') : 'alle ' + n + ' Wochen' + (w ? ' (' + w + ')' : ''); }
   if (r.u === 'm') return n === 1 ? 'monatlich' : 'alle ' + n + ' Monate';
   if (r.u === 'y') return n === 1 ? 'jährlich' : 'alle ' + n + ' Jahre';
+  if (r.u === 'mw') { const k = r.nth || (due ? nthOf(due) : 0), w = due ? WD[pd(due).getDay()] : 'Wochentag', a = k === 5 ? 'letzten' : k ? k + '.' : ''; return (n === 1 ? 'jeden ' : 'alle ' + n + ' Monate am ') + a + ' ' + w + (n === 1 ? ' im Monat' : ''); }
   return '';
 }
 function nextDue(r, due) {
   const t = today(), n = r.n || 1;
-  const step = x => r.u === 'd' ? addD(x, n) : r.u === 'w' ? addD(x, 7 * n) : r.u === 'm' ? addM(x, n, r.day) : r.u === 'y' ? addM(x, 12 * n, r.day) : r.u === 'wd' ? nextWork(addD(x, 1)) : addD(x, 1);
+  const step = x => r.u === 'mw' ? (d => nthIn(d.getFullYear(), d.getMonth() + n, d.getDay(), r.nth || nthOf(x)))(pd(x)) : r.u === 'd' ? addD(x, n) : r.u === 'w' ? addD(x, 7 * n) : r.u === 'm' ? addM(x, n, r.day) : r.u === 'y' ? addM(x, 12 * n, r.day) : r.u === 'wd' ? nextWork(addD(x, 1)) : addD(x, 1);
   let d = step(due || t), g = 0; while (d <= t && g++ < 2000) d = step(d); return d;
 }
 const recStart = r => r.u === 'wd' ? nextWork(today()) : today();
 function recOpts(k, due) {
   let o = REC.map(([v, l]) => `<option value="${v}"${v === k ? ' selected' : ''}>${l}</option>`).join('');
-  if (k && !REC.some(x => x[0] === k)) { const r = keyRec(k); if (r) o += `<option value="${esc(k)}" selected>${esc(recText(r, due))}</option>`; }
+  if (k && !REC.some(x => x[0] === k)) { const r = keyRec(k, due); if (r) o += `<option value="${esc(k)}" selected>${esc(recText(r, due))}</option>`; }
   return o;
 }
 
@@ -72,7 +82,9 @@ const I = {
   clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   flag: sv('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'),
   hash: sv('<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>'),
-  trash: sv('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')
+  trash: sv('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  chev: sv('<path d="M6 9l6 6 6-6"/>'),
+  sec: sv('<path d="M4 6h16M4 12h10M4 18h7"/>')
 };
 const todayIcon = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><text x="12" y="17.2" text-anchor="middle" font-size="9.5" font-weight="600" fill="currentColor" font-family="-apple-system,system-ui,sans-serif">${d}</text></svg>`;
 const ART = `<svg viewBox="0 0 240 170" aria-hidden="true"><ellipse cx="120" cy="156" rx="84" ry="8" fill="var(--line)"/><rect x="58" y="22" width="124" height="128" rx="14" fill="var(--side)"/><rect x="58" y="22" width="124" height="128" rx="14" fill="none" stroke="var(--line)" stroke-width="2"/><rect x="92" y="12" width="56" height="20" rx="7" fill="var(--ink)"/><g stroke="var(--mute)" stroke-width="5" stroke-linecap="round" opacity=".45"><path d="M100 62h56M100 88h46M100 114h52"/></g><g fill="none" stroke-width="3"><circle cx="82" cy="62" r="8" stroke="var(--p3)"/><circle cx="82" cy="88" r="8" stroke="var(--p2)"/><circle cx="82" cy="114" r="8" stroke="var(--p4)"/></g><circle cx="176" cy="122" r="26" fill="var(--acc)"/><path d="M164 122.5l8 8 15-17" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -86,12 +98,25 @@ const P = id => id === 'inbox' || !id ? INBOX : S.projects.get(id) || INBOX;
 const isInbox = t => !t.project || t.project === 'inbox' || (S.loaded && !S.projects.has(t.project));
 const all = () => [...S.tasks.values()];
 const opn = () => all().filter(t => !t.done);
-const kids = id => all().filter(t => t.parent === id);
+let ver = 0, kIdx = null, kVer = -1;
+const bump = () => { ver++; };
+const kids = id => { if (kVer !== ver) { kIdx = new Map(); for (const t of S.tasks.values()) if (t.parent) { const a = kIdx.get(t.parent); if (a) a.push(t); else kIdx.set(t.parent, [t]); } kVer = ver; } return (kIdx.get(id) || []).slice(); };
+const descOf = id => { const out = [], seen = new Set([id]), st = [id]; while (st.length) for (const k of kids(st.pop())) if (!seen.has(k.id)) { seen.add(k.id); out.push(k); st.push(k.id); } return out; };
 const ord = (a, b) => (a.order || 0) - (b.order || 0);
 const byPrio = (a, b) => (a.prio || 4) - (b.prio || 4) || (a.time || '99').localeCompare(b.time || '99') || ord(a, b);
 const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.time || '99').localeCompare(b.time || '99') || byPrio(a, b);
 const byName = (a, b) => String(a.title).localeCompare(String(b.title), 'de');
 const projList = () => [...S.projects.values()].sort(ord);
+const secsOf = p => Array.isArray(p?.sections) ? p.sections.filter(x => x && okId(x.id) && typeof x.name === 'string') : [];
+const secOf = t => (t.section && secsOf(S.projects.get(t.project)).find(x => x.id === t.section)) || null;
+const parOf = p => p && p.parent && p.parent !== p.id && S.projects.has(p.parent) ? p.parent : null;
+function projTree() {
+  const ps = projList(), out = [], seen = new Set();
+  const walk = (par, d) => { for (const p of ps) if (parOf(p) === par && !seen.has(p.id)) { seen.add(p.id); out.push([p, d]); if (d < 6) walk(p.id, d + 1); } };
+  walk(null, 0); for (const p of ps) if (!seen.has(p.id)) out.push([p, 0]);
+  return out;
+}
+const subProjs = id => { const out = new Set([id]); let grow = true; while (grow) { grow = false; for (const p of S.projects.values()) if (!out.has(p.id) && out.has(parOf(p))) { out.add(p.id); grow = true; } } return out; };
 
 /* ---------- Firebase ---------- */
 const configured = firebaseConfig && typeof firebaseConfig.apiKey === 'string' && firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('HIER');
@@ -115,12 +140,12 @@ function write(col, id) {
   (c ? fb.setDoc(ref, strip(c)) : fb.deleteDoc(ref)).catch(fail);
 }
 function put(col, o, later) {
-  mapOf(col).set(o.id, o); const k = col + '/' + o.id;
+  mapOf(col).set(o.id, o); bump(); const k = col + '/' + o.id;
   if (later) { dirty.add(k); clearTimeout(timers.get(k)); timers.set(k, setTimeout(() => flush(k), 600)); status(); renderLists(); return; }
   clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); write(col, o.id); render();
 }
 function flush(k) { if (!dirty.has(k)) return; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); const [col, id] = k.split('/'); write(col, id); }
-function remove(col, id) { mapOf(col).delete(id); const k = col + '/' + id; clearTimeout(timers.get(k)); dirty.delete(k); write(col, id); render(); }
+function remove(col, id) { mapOf(col).delete(id); bump(); const k = col + '/' + id; clearTimeout(timers.get(k)); dirty.delete(k); write(col, id); render(); }
 function fail(e) {
   const c = e && e.code;
   if (c === 'permission-denied') banner('Firebase verweigert den Zugriff. Prüfe die Firestore-Regeln (siehe README).');
@@ -133,10 +158,11 @@ function apply(col, snap) {
   for (const d of snap.docs) { if (dirty.has(col + '/' + d.id)) continue; const v = d.data(); if (v && typeof v === 'object') next.set(d.id, { ...v, id: d.id }); }
   for (const k of dirty) { const [c, id] = k.split('/'); if (c === col && m.has(id)) next.set(id, m.get(id)); }
   if (col === 'tasks') S.tasks = next; else S.projects = next;
+  bump();
   S.pend[col] = snap.metadata.hasPendingWrites;
 }
 function connect(u) {
-  S.uid = u.uid; S.loaded = false; S.tasks = new Map(); S.projects = new Map();
+  S.uid = u.uid; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); bump();
   $('#who').textContent = u.email || '';
   const got = { tasks: false, projects: false };
   const timer = setTimeout(() => { if (!S.loaded) banner('Deine Aufgaben sind gerade nicht erreichbar. Die Liste füllt sich, sobald die Verbindung steht.'); }, 10000);
@@ -153,7 +179,7 @@ function connect(u) {
 function disconnect() {
   for (const k of [...dirty]) flush(k);
   unsubs.forEach(f => f()); unsubs = [];
-  S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map();
+  S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); bump();
   if ($('#dd').open) $('#dd').close();
 }
 
@@ -213,6 +239,7 @@ function parse(text) {
   take('(?:alle|every)\\s+(\\d{1,3})\\s+(tage|wochen|monate|jahre|days|weeks|months|years)', g => { r.recur = { n: +g[0], u: UNIT[g[1].toLowerCase()] }; });
   take('(?:jeden|every)\\s+(?:werktag|weekday)|werktags|weekdays', () => { r.recur = { n: 1, u: 'wd' }; });
   take('(?:jeden|jede|jedes|every)\\s+(tag|woche|monat|jahr|day|week|month|year)', g => { r.recur = { n: 1, u: UNIT[g[0].toLowerCase()] }; });
+  take('(?:jeden|every)\\s+([1-5])\\.?\\s+(' + WDRE + ')(?:\\s+im\\s+monat)?', g => { const k = +g[0], wd = WDN[g[1].toLowerCase()], d = new Date(); let v = nthIn(d.getFullYear(), d.getMonth(), wd, k); if (v < today()) v = nthIn(d.getFullYear(), d.getMonth() + 1, wd, k); r.recur = { n: 1, u: 'mw', nth: k }; r.due = v; });
   take('(?:jeden|every)\\s+(' + WDRE + ')', g => { r.recur = { n: 1, u: 'w' }; r.due = nextWd(WDN[g[0].toLowerCase()], true); });
   take('täglich|taeglich|daily', () => { r.recur = { n: 1, u: 'd' }; });
   take('wöchentlich|woechentlich|weekly', () => { r.recur = { n: 1, u: 'w' }; });
@@ -247,6 +274,9 @@ function parse(text) {
 }
 
 /* ---------- Darstellung ---------- */
+const shortUrl = u => { try { const x = new URL(u.replace(/&amp;/g, '&')); return esc((x.hostname.replace(/^www\./, '') + x.pathname).replace(/\/$/, '').slice(0, 60)); } catch { return u.slice(0, 60); } };
+const MDRE = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+)|\*\*([^*\n]+)\*\*/g;
+const md = s => esc(s).replace(MDRE, (m, t, u, bare, b) => b != null ? `<b>${b}</b>` : `<a href="${u || bare}" target="_blank" rel="noopener noreferrer">${t != null ? t : shortUrl(bare)}</a>`);
 function banner(msg) { const b = $('#banner'); b.textContent = msg; b.hidden = !msg; }
 let tt;
 function toast(msg, act) {
@@ -258,7 +288,7 @@ function toast(msg, act) {
 function hideToast() { const el = $('#toast'); el.classList.remove('on'); setTimeout(() => { if (!el.classList.contains('on')) try { el.hidePopover?.(); } catch {} }, 250); }
 
 function projOpts(sel, nn) {
-  let o = `<option value="inbox"${!sel || sel === 'inbox' ? ' selected' : ''}>Eingang</option>` + projList().map(p => `<option value="${esc(p.id)}"${p.id === sel && !nn ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+  let o = `<option value="inbox"${!sel || sel === 'inbox' ? ' selected' : ''}>Eingang</option>` + projTree().map(([p, d]) => `<option value="${esc(p.id)}"${p.id === sel && !nn ? ' selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}</option>`).join('');
   if (nn) o += `<option value="new:${esc(nn)}" selected>Neues Projekt: ${esc(nn)}</option>`;
   return o;
 }
@@ -274,12 +304,22 @@ function row(t, o = {}) {
   if (ks.length) meta.push(`<span title="Unteraufgaben">${I.sub}${kd}/${ks.length}</span>`);
   if (o.par && t.parent && S.tasks.has(t.parent)) meta.push(`<span>${I.sub}${esc(S.tasks.get(t.parent).title)}</span>`);
   for (const l of labelsOf(t)) meta.push(`<span>${I.tag}${esc(l)}</span>`);
-  if (o.proj) { const p = P(t.project); meta.push(`<span class="pj"><i class="dot" style="background:${okColor(p.color)}"></i>${esc(p.name)}</span>`); }
-  return `<li class="task${t.done ? ' done' : ''}${o.child ? ' child' : ''}" data-id="${esc(t.id)}"><button class="chk p${prioOf(t)}" type="button" data-act="toggle" aria-label="${t.done ? 'Wieder öffnen' : 'Erledigen'}: ${esc(t.title)}">${I.check}</button><div class="tb" data-act="open" role="button" tabindex="0"><div class="tt">${esc(t.title || 'Ohne Titel')}</div>${t.desc ? `<div class="ds">${esc(String(t.desc).split('\n')[0])}</div>` : ''}${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div></li>`;
+  if (o.proj) { const p = P(t.project), sc = secOf(t); meta.push(`<span class="pj"><i class="dot" style="background:${okColor(p.color)}"></i>${esc(p.name)}${sc ? ' / ' + esc(sc.name) : ''}</span>`); }
+  const fold = o.fold ? `<button class="fold" type="button" data-act="fold" aria-expanded="${o.fold === 2}" aria-label="Unteraufgaben ${o.fold === 2 ? 'einklappen' : 'ausklappen'}">${I.chev}</button>` : '';
+  return `<li class="task${t.done ? ' done' : ''}${o.depth ? ' child' : ''}" data-id="${esc(t.id)}"${o.depth ? ` style="--d:${o.depth}"` : ''}><button class="chk p${prioOf(t)}" type="button" data-act="toggle" aria-label="${t.done ? 'Wieder öffnen' : 'Erledigen'}: ${esc(t.title)}">${I.check}</button><div class="tb" data-act="open" role="button" tabindex="0"><div class="tt">${md(t.title || 'Ohne Titel')}</div>${t.desc ? `<div class="ds">${md(String(t.desc).split('\n').find(l => l.trim()) || '')}</div>` : ''}${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div>${fold}</li>`;
 }
 const addLine = def => `<button class="addl" type="button" data-act="add" data-def="${esc(JSON.stringify(def || {}))}">${I.plus}Aufgabe hinzufügen</button>`;
 function grp(title, ts, o = {}, extra = '', add, cls = '') { S.rows.push(...ts); return `<section class="grp ${cls}">${title ? `<h2>${esc(title)} <b>${ts.length || ''}</b>${extra}</h2>` : ''}<ul>${ts.map(t => row(t, o)).join('')}</ul>${add ? addLine(add) : ''}</section>`; }
-function tree(ts, o = {}) { const out = []; for (const t of ts) { out.push(row(t, o)); S.rows.push(t); for (const k of kids(t.id).filter(k => !k.done).sort(ord)) { out.push(row(k, { ...o, child: 1 })); S.rows.push(k); } } return out.join(''); }
+const folded = (id, n) => LS.get('fold.' + id, n > 5);
+function tree(ts, o = {}, d = 0) {
+  const out = [];
+  for (const t of ts) {
+    const ks = d < 8 ? kids(t.id).filter(k => !k.done).sort(ord) : [], f = ks.length && folded(t.id, ks.length);
+    out.push(row(t, { ...o, depth: d, fold: ks.length ? (f ? 1 : 2) : 0 })); S.rows.push(t);
+    if (ks.length && !f) out.push(tree(ks, o, d + 1));
+  }
+  return out.join('');
+}
 const empty = (h, p) => `<div class="empty">${ART}<h3>${h}</h3><p>${p}</p></div>`;
 const dayHead = d => { const x = pd(d), n = diff(today(), d), s = x.getDate() + '. ' + MON[x.getMonth()]; return n === 0 ? 'Heute · ' + WDS[x.getDay()] + ', ' + s : n === 1 ? 'Morgen · ' + WDS[x.getDay()] + ', ' + s : WD[x.getDay()] + ' · ' + s + (x.getFullYear() !== new Date().getFullYear() ? ' ' + x.getFullYear() : ''); };
 const SORTS = [['manual', 'Manuell'], ['due', 'Nach Datum'], ['prio', 'Nach Priorität'], ['name', 'Nach Name']];
@@ -306,11 +346,18 @@ function renderMain() {
     const p = v.k === 'proj' ? S.projects.get(v.id) : null;
     if (v.k === 'proj' && !p) { title = 'Projekt'; h = S.loaded ? empty('Projekt nicht gefunden', 'Es wurde vielleicht gelöscht.') : '<p class="loading">Lade …</p>'; }
     else {
-      title = p ? p.name : 'Eingang'; tk = v.k + ':' + (p ? p.id + p.name + p.color : '');
+      title = p ? p.name : 'Eingang'; tk = v.k + ':' + (p ? p.id + p.name + p.color + secsOf(p).length : '');
       tools = sortSel + (p ? `<button class="btn" type="button" id="editProj">${I.edit}Bearbeiten</button>` : '');
       const ts = opn().filter(t => !t.parent && (p ? t.project === p.id : isInbox(t))).sort(sorter());
       sub = ts.length ? ts.length + (ts.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben') : '';
-      h = ts.length ? `<section class="grp"><ul>${tree(ts)}</ul>${addLine(p ? { project: p.id } : {})}</section>`
+      const secs = secsOf(p), sids = new Set(secs.map(x => x.id)), loose = secs.length ? ts.filter(t => !sids.has(t.section)) : ts;
+      if (secs.length) {
+        h = `<section class="grp">${loose.length ? `<ul>${tree(loose)}</ul>` : ''}${addLine({ project: p.id })}</section>`;
+        for (const sc of secs) {
+          const st = ts.filter(t => t.section === sc.id), f = LS.get('fold.s.' + sc.id, false);
+          h += `<section class="grp sect"><h2><button class="fh" type="button" data-act="sfold" data-sid="${esc(sc.id)}" aria-expanded="${!f}">${I.chev}<span>${esc(sc.name)}</span></button> <b>${st.length || ''}</b></h2>${f ? '' : `<ul>${tree(st)}</ul>${addLine({ project: p.id, section: sc.id })}`}</section>`;
+        }
+      } else h = ts.length ? `<section class="grp"><ul>${tree(ts)}</ul>${addLine(p ? { project: p.id } : {})}</section>`
         : (first && !p ? hello : empty(p ? 'Noch nichts in diesem Projekt' : 'Dein Eingang ist leer', 'Alles, was dir einfällt, landet erst einmal hier. Sortieren kannst du später.') + addLine(p ? { project: p.id } : {}));
     }
   } else if (v.k === 'upcoming') {
@@ -349,8 +396,8 @@ function renderSide() {
   const nTo = op.filter(t => isDate(t.due) && t.due <= t0).length, nIn = op.filter(t => !t.parent && isInbox(t)).length;
   const nav = [['inbox', 'Eingang', I.inbox, nIn], ['today', 'Heute', todayIcon(pd(t0).getDate()), nTo], ['upcoming', 'Demnächst', I.up, ''], ['done', 'Erledigt', I.done, '']];
   $('#nav').innerHTML = nav.map(([k, l, ic, n]) => `<button class="nv${v.k === k ? ' on' : ''}" type="button" data-go="${k}">${ic}<span>${l}</span><span class="n">${n || ''}</span></button>`).join('');
-  const ps = projList();
-  $('#projs').innerHTML = ps.length ? ps.map(p => { const n = op.filter(t => t.project === p.id && !t.parent).length; return `<button class="nv${v.k === 'proj' && v.id === p.id ? ' on' : ''}" type="button" data-go="proj" data-id="${esc(p.id)}"><i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}</span><span class="n">${n || ''}</span></button>`; }).join('')
+  const ps = projTree(), cnt = new Map(); for (const t of op) if (!t.parent) cnt.set(t.project, (cnt.get(t.project) || 0) + 1);
+  $('#projs').innerHTML = ps.length ? ps.map(([p, d]) => { const n = cnt.get(p.id); return `<button class="nv${v.k === 'proj' && v.id === p.id ? ' on' : ''}" type="button" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${10 + 18 * d}px"` : ''}><i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}</span><span class="n">${n || ''}</span></button>`; }).join('')
     : '<div class="empty-side">Noch keine Projekte. Leg eins mit + an oder schreib #Name in eine Aufgabe.</div>';
   const lc = new Map(); for (const t of op) for (const l of labelsOf(t)) lc.set(l, (lc.get(l) || 0) + 1);
   const ls = [...lc.keys()].sort((a, b) => a.localeCompare(b, 'de'));
@@ -360,7 +407,7 @@ function renderSide() {
   if (navigator.setAppBadge) { try { nTo ? navigator.setAppBadge(nTo) : navigator.clearAppBadge(); } catch {} }
 }
 function renderLists() { renderSide(); renderMain(); }
-function render() { renderLists(); if (S.open) fillDetail(false); status(); }
+function render() { renderLists(); if (S.open) fillDetail(false); if (qa.open) fillQA(); status(); }
 
 /* ---------- Navigation ---------- */
 const hashOf = v => v.k === 'proj' ? 'p-' + v.id : ['inbox', 'today', 'upcoming', 'done'].includes(v.k) ? v.k : '';
@@ -383,10 +430,10 @@ const undoOf = list => ({ label: 'Rückgängig', fn: () => { for (const o of lis
 function toggle(id) {
   const t = S.tasks.get(id); if (!t) return;
   if (t.done) { put('tasks', { ...t, done: false, doneAt: null }); toast('Wieder offen'); return; }
-  const before = [t, ...kids(id)].map(copy);
+  const before = [t, ...descOf(id)].map(copy);
   if (t.recur) {
     const nd = nextDue(t.recur, isDate(t.due) ? t.due : today());
-    for (const k of kids(id)) if (k.done) put('tasks', { ...k, done: false, doneAt: null });
+    for (const k of descOf(id)) if (k.done) put('tasks', { ...k, done: false, doneAt: null });
     put('tasks', { ...t, due: nd, lastDone: Date.now() }); toast('Erledigt. Nächstes Mal: ' + dueLabel(nd), undoOf(before)); return;
   }
   const li = document.querySelector(`#list [data-id="${CSS.escape(id)}"]`); if (li && !reduce) li.classList.add('closing');
@@ -394,17 +441,21 @@ function toggle(id) {
   setTimeout(() => {
     const c = S.tasks.get(id); if (!c) return;
     put('tasks', { ...c, done: true, doneAt: now });
-    for (const k of kids(id)) if (!k.done) put('tasks', { ...k, done: true, doneAt: now });
+    for (const k of descOf(id)) if (!k.done) put('tasks', { ...k, done: true, doneAt: now });
     toast('Erledigt', undoOf(before));
   }, li && !reduce ? 240 : 0);
 }
-function delTask(id) { const t = S.tasks.get(id); if (!t) return; const list = [t, ...kids(id)].map(copy); for (const o of list) remove('tasks', o.id); toast('Aufgabe gelöscht', undoOf(list)); }
+function delTask(id) { const t = S.tasks.get(id); if (!t) return; const list = [t, ...descOf(id)].map(copy); for (const o of list) remove('tasks', o.id); toast('Aufgabe gelöscht', undoOf(list)); }
 function resched() { const t0 = today(), late = opn().filter(t => isDate(t.due) && t.due < t0); if (!late.length) return; const before = late.map(copy); for (const t of late) put('tasks', { ...t, due: t0 }); toast(late.length + (late.length === 1 ? ' Aufgabe' : ' Aufgaben') + ' auf heute verschoben', undoOf(before)); }
-const newTask = f => ({ id: uid(), title: '', desc: '', project: 'inbox', prio: 4, due: null, time: null, recur: null, labels: [], done: false, doneAt: null, parent: null, order: Date.now(), created: Date.now(), ...f });
-function createProject(name, color) { const p = { id: 'p' + uid(), name: String(name).trim().slice(0, 60) || 'Projekt', color: okColor(color || PAL[S.projects.size % PAL.length][0]), order: Date.now() }; put('projects', p); return p; }
+const newTask = f => ({ id: uid(), title: '', desc: '', project: 'inbox', section: null, prio: 4, due: null, time: null, recur: null, labels: [], done: false, doneAt: null, parent: null, order: Date.now(), created: Date.now(), ...f });
+function createProject(name, color, x) { const p = { id: 'p' + uid(), name: String(name).trim().slice(0, 60) || 'Projekt', color: okColor(color || PAL[S.projects.size % PAL.length][0]), order: Date.now(), parent: null, sections: [], ...(x || {}) }; put('projects', p); return p; }
 
 $('#list').addEventListener('click', e => {
+  if (e.target.closest('a[href]')) return;
+  if (Date.now() - swipedAt < 450) { e.preventDefault(); return; }
   const a = e.target.closest('[data-act]'); if (!a) return; const li = a.closest('[data-id]'), id = li && li.dataset.id, act = a.dataset.act;
+  if (act === 'fold') { LS.set('fold.' + id, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
+  if (act === 'sfold') { LS.set('fold.s.' + a.dataset.sid, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
   if (act === 'toggle') toggle(id); else if (act === 'open') openDetail(id);
   else if (act === 'add') { let d = {}; try { d = JSON.parse(a.dataset.def || '{}'); } catch {} openQA(d); }
   else if (act === 'resched') resched(); else if (act === 'more') { S.doneLimit += 200; renderMain(); }
@@ -424,7 +475,7 @@ $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { document.bod
 /* ---------- Schnelleingabe ---------- */
 const qa = $('#qa'), qaT = $('#qaT'), qaD = $('#qaD');
 let qaDef = {}, touched = {};
-const viewDef = () => { const v = S.view; return v.k === 'proj' ? { project: v.id } : v.k === 'today' ? { due: today() } : v.k === 'label' ? { labels: [v.id] } : {}; };
+const viewDef = () => { if (QUICK) return {}; const v = S.view; return v.k === 'proj' ? { project: v.id } : v.k === 'today' ? { due: today() } : v.k === 'label' ? { labels: [v.id] } : {}; };
 function openQA(def) {
   if (!S.uid) return;
   qaDef = { ...viewDef(), ...(def || {}) }; touched = {};
@@ -432,20 +483,24 @@ function openQA(def) {
   fillQA(); if (!qa.open) qa.showModal(); qaT.focus();
 }
 function fillQA() {
-  const p = parse(qaT.value);
-  if (!touched.due) $('#qaDue').value = p.due || qaDef.due || '';
-  if (!touched.time) $('#qaTime').value = p.time || '';
-  if (!touched.prio) $('#qaPrio').value = String(p.prio || qaDef.prio || 4);
-  if (!touched.proj) $('#qaProj').innerHTML = projOpts(p.proj || qaDef.project || 'inbox', p.projNew);
-  if (!touched.rec) $('#qaRec').innerHTML = recOpts(recKey(p.recur), p.due);
+  const p = parse(qaT.value), free = id => document.activeElement !== $(id);
+  if (!touched.due && free('#qaDue')) $('#qaDue').value = p.due || qaDef.due || '';
+  if (!touched.time && free('#qaTime')) $('#qaTime').value = p.time || '';
+  if (!touched.prio && free('#qaPrio')) $('#qaPrio').value = String(p.prio || qaDef.prio || 4);
+  if (!touched.proj && free('#qaProj')) $('#qaProj').innerHTML = projOpts(p.proj || qaDef.project || 'inbox', p.projNew);
+  if (!touched.rec && free('#qaRec')) $('#qaRec').innerHTML = recOpts(recKey(p.recur), p.due);
   const chips = [...p.chips]; for (const l of qaDef.labels || []) if (!p.labels.includes(l)) chips.push([I.tag, l]);
+  const qs = qaDef.section && $('#qaProj').value === qaDef.project && secsOf(S.projects.get(qaDef.project)).find(x => x.id === qaDef.section); if (qs) chips.push([I.sec, qs.name]);
   $('#qaChips').innerHTML = chips.map(([ic, t]) => `<span class="chip">${ic}${esc(t)}</span>`).join('');
   $('#qaGo').disabled = !qaT.value.trim();
 }
 qaT.addEventListener('input', fillQA);
 for (const [id, k] of [['qaDue', 'due'], ['qaTime', 'time'], ['qaPrio', 'prio'], ['qaProj', 'proj'], ['qaRec', 'rec']]) $('#' + id).addEventListener('change', () => { touched[k] = 1; });
-$('#qaCancel').onclick = () => qa.close();
-qa.addEventListener('click', e => { if (e.target === qa) qa.close(); });
+$('#qaCancel').onclick = () => QUICK ? nativeMsg('close') : qa.close();
+qa.addEventListener('click', e => { if (e.target === qa && !QUICK) qa.close(); });
+qa.addEventListener('cancel', e => { if (QUICK) { e.preventDefault(); nativeMsg('close'); } });
+// Die Mac-App ruft das auf, wenn sie das Pop-up zeigt
+window.haekchenQuickShow = () => { if (!S.uid) { $('#lf').hidden || (LS.get('email', '') ? $('#lPw') : $('#lEmail')).focus(); return; } openQA({}); qaT.select(); };
 qaD.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#qaf').requestSubmit(); } });
 $('#qaf').addEventListener('submit', e => {
   e.preventDefault();
@@ -457,9 +512,11 @@ $('#qaf').addEventListener('submit', e => {
   if (time && !due) due = today();
   if (recur && !due) { due = recStart(recur); if (recur.u === 'm' || recur.u === 'y') recur.day = pd(due).getDate(); }
   const labels = [...new Set([...(qaDef.labels || []), ...p.labels])];
-  put('tasks', newTask({ title, desc: qaD.value.trim().slice(0, 5000), project, prio: +$('#qaPrio').value || 4, due, time, recur, labels }));
+  const section = qaDef.section && project === qaDef.project ? qaDef.section : null;
+  put('tasks', newTask({ title, desc: qaD.value.trim().slice(0, 5000), project, section, prio: +$('#qaPrio').value || 4, due, time, recur, labels }));
   qaT.value = ''; qaD.value = ''; touched = {}; fillQA(); qaT.focus();
   const h = $('#qaHint'); h.className = 'hint okmsg'; h.textContent = 'Hinzugefügt: „' + title + '“ in ' + P(project).name + (due ? ', ' + dueLabel(due) : '');
+  if (QUICK) nativeMsg('added');
 });
 
 /* ---------- Details ---------- */
@@ -472,13 +529,16 @@ function fillDetail(force) {
   const set = (el, v) => { if (free(el) && el.value !== v) el.value = v; };
   set(dTitle, String(t.title || '')); set(dDesc, String(t.desc || ''));
   if (free($('#dProj'))) $('#dProj').innerHTML = projOpts(t.project || 'inbox');
+  const ss = secsOf(S.projects.get(t.project)); $('#dSecL').hidden = !ss.length || !!t.parent;
+  if (free($('#dSec'))) $('#dSec').innerHTML = '<option value="">Kein Abschnitt</option>' + ss.map(x => `<option value="${esc(x.id)}"${x.id === t.section ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   set($('#dDue'), isDate(t.due) ? t.due : ''); set($('#dTime'), t.time || '');
   if (free($('#dRec'))) $('#dRec').innerHTML = recOpts(recKey(t.recur), t.due);
   set($('#dPrio'), String(prioOf(t)));
   $('#dChk').className = 'chk p' + prioOf(t) + (t.done ? ' on' : ''); $('#dChk').setAttribute('aria-label', t.done ? 'Wieder öffnen' : 'Erledigen');
   dd.classList.toggle('isdone', !!t.done);
   const p = P(t.project), par = t.parent && S.tasks.get(t.parent);
-  $('#dCrumb').innerHTML = `<i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}</span>` + (par ? ` <span>/</span> <button type="button" data-open="${esc(par.id)}">${esc(par.title)}</button>` : '');
+  const sc = secOf(t);
+  $('#dCrumb').innerHTML = `<i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}</span>` + (sc ? ` <span>/</span> <span>${esc(sc.name)}</span>` : '') + (par ? ` <span>/</span> <button type="button" data-open="${esc(par.id)}">${esc(par.title)}</button>` : '');
   $('#dSubs').innerHTML = kids(t.id).sort(ord).map(k => `<li class="task${k.done ? ' done' : ''}" data-id="${esc(k.id)}"><button class="chk p${prioOf(k)}" type="button" data-sub="toggle" aria-label="Erledigen: ${esc(k.title)}">${I.check}</button><div class="tb" role="button" tabindex="0" data-sub="open"><div class="tt">${esc(k.title)}</div>${isDate(k.due) ? `<div class="meta"><span>${I.cal}${esc(dueLabel(k.due))}</span></div>` : ''}</div><button class="del" type="button" data-sub="del" aria-label="Unteraufgabe löschen">${I.x}</button></li>`).join('');
   $('#dLabs').innerHTML = labelsOf(t).map(l => `<button type="button" data-lab="${esc(l)}" aria-label="Label ${esc(l)} entfernen">${esc(l)}${I.x}</button>`).join('');
   const f = ms => { const d = new Date(ms); return d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); };
@@ -489,7 +549,8 @@ dTitle.addEventListener('input', () => { const v = dTitle.value.replace(/\n/g, '
 dTitle.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dDesc.focus(); } });
 dTitle.addEventListener('change', () => { const v = dTitle.value.replace(/\s+/g, ' ').trim(); if (v) upd({ title: v.slice(0, 500) }); else dTitle.value = cur()?.title || ''; });
 dDesc.addEventListener('input', () => upd({ desc: dDesc.value.slice(0, 5000) }, true));
-$('#dProj').addEventListener('change', e => { const t = cur(); if (!t) return; const pr = e.target.value; upd({ project: pr }); for (const k of kids(t.id)) put('tasks', { ...k, project: pr }); });
+$('#dProj').addEventListener('change', e => { const t = cur(); if (!t) return; const pr = e.target.value; upd({ project: pr, section: null }); for (const k of descOf(t.id)) put('tasks', { ...k, project: pr, section: null }); });
+$('#dSec').addEventListener('change', e => { const t = cur(); if (!t) return; const sc = e.target.value || null; upd({ section: sc }); for (const k of descOf(t.id)) put('tasks', { ...k, section: sc }); });
 $('#dDue').addEventListener('change', e => { const v = e.target.value || null, t = cur(); upd({ due: v, time: v ? t.time : null }); });
 $('#dTime').addEventListener('change', e => { const t = cur(), v = e.target.value || null; upd({ time: v, due: v && !isDate(t.due) ? today() : t.due }); });
 $('#dRec').addEventListener('change', e => { const t = cur(); let due = isDate(t.due) ? t.due : null; const r = keyRec(e.target.value, due); if (r && !due) { due = recStart(r); if (r.u === 'm' || r.u === 'y') r.day = pd(due).getDate(); } upd({ recur: r, due }); });
@@ -502,7 +563,7 @@ $('#dSubs').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target
 $('#dCrumb').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openDetail(b.dataset.open); });
 $('#dSubF').addEventListener('submit', e => {
   e.preventDefault(); const t = cur(), inp = $('#dSubIn'); if (!t || !inp.value.trim()) return; const p = parse(inp.value);
-  put('tasks', newTask({ title: p.title.slice(0, 500), project: t.project || 'inbox', parent: t.id, prio: p.prio || 4, due: p.due, time: p.time, recur: p.recur, labels: p.labels }));
+  put('tasks', newTask({ title: p.title.slice(0, 500), project: t.project || 'inbox', section: t.section || null, parent: t.id, prio: p.prio || 4, due: p.due, time: p.time, recur: p.recur, labels: p.labels }));
   inp.value = ''; inp.focus();
 });
 $('#dChk').onclick = () => { const t = cur(); if (t) toggle(t.id); };
@@ -516,6 +577,9 @@ const pdlg = $('#pdlg'); let pEdit = null;
 $('#pSw').innerHTML = PAL.map(([c, n], i) => `<label style="--c:${c}"><input type="radio" name="pc" value="${c}" aria-label="${n}"${i === 0 ? ' checked' : ''}><i></i></label>`).join('');
 function openProj(id) {
   pEdit = id ? S.projects.get(id) : null; $('#pTitle').textContent = pEdit ? 'Projekt bearbeiten' : 'Neues Projekt'; $('#pName').value = pEdit ? pEdit.name : '';
+  const no = pEdit ? subProjs(pEdit.id) : new Set(), cp = pEdit ? parOf(pEdit) : null;
+  $('#pPar').innerHTML = '<option value="">Keins</option>' + projTree().filter(([p]) => !no.has(p.id)).map(([p, d]) => `<option value="${esc(p.id)}"${p.id === cp ? ' selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}</option>`).join('');
+  $('#pSecs').value = secsOf(pEdit).map(x => x.name).join('\n');
   const c = pEdit ? okColor(pEdit.color) : PAL[S.projects.size % PAL.length][0]; for (const r of pdlg.querySelectorAll('[name=pc]')) r.checked = r.value === c;
   $('#pDel').hidden = !pEdit; document.body.classList.remove('nav'); pdlg.showModal(); $('#pName').focus();
 }
@@ -523,12 +587,19 @@ $('#newProj').onclick = () => openProj(null);
 $('#pCancel').onclick = () => pdlg.close();
 $('#pf').addEventListener('submit', e => {
   e.preventDefault(); const name = $('#pName').value.trim(); if (!name) return; const color = pdlg.querySelector('[name=pc]:checked')?.value;
-  if (pEdit) put('projects', { ...pEdit, name: name.slice(0, 60), color: okColor(color) }); else { const p = createProject(name, color); go({ k: 'proj', id: p.id }); }
+  const parent = $('#pPar').value || null, names = [...new Set($('#pSecs').value.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 100);
+  const old = secsOf(pEdit), used = new Set(names.filter(n => old.some(x => x.name === n))), spare = old.filter(x => !used.has(x.name)), fresh = names.filter(n => !used.has(n));
+  const sections = names.map(n => old.find(x => x.name === n) || { id: fresh.length === spare.length ? spare[fresh.indexOf(n)].id : 's' + uid(), name: n });
+  if (pEdit) {
+    put('projects', { ...pEdit, name: name.slice(0, 60), color: okColor(color), parent, sections: sections.map(x => ({ id: x.id, name: x.name })) });
+    const keep = new Set(sections.map(x => x.id)); for (const t of all()) if (t.project === pEdit.id && t.section && !keep.has(t.section)) put('tasks', { ...t, section: null });
+  } else { const p = createProject(name, color, { parent, sections }); go({ k: 'proj', id: p.id }); }
   toolsKey = ''; pdlg.close(); renderMain();
 });
 $('#pDel').onclick = async () => {
   const p = pEdit; if (!p) return; pdlg.close(); const ts = all().filter(t => t.project === p.id);
   if (!await ask('Projekt „' + p.name + '“' + (ts.length ? ' und ' + ts.length + (ts.length === 1 ? ' Aufgabe' : ' Aufgaben') : '') + ' löschen?')) return;
+  for (const c of projList()) if (c.parent === p.id) put('projects', { ...c, parent: null });
   for (const t of ts) remove('tasks', t.id); remove('projects', p.id); go({ k: 'inbox' });
 };
 
@@ -548,12 +619,15 @@ $('#bkDl').onclick = () => {
 };
 $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(exportJSON()); $('#bkMsg').textContent = 'In die Zwischenablage kopiert.'; } catch { $('#bkMsg').textContent = 'Kopieren hat nicht geklappt. Nimm den Download.'; } };
 $('#bkFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#bkIn').value = await f.text(); };
-const okId = s => typeof s === 'string' && /^[\w.~:@+-]{1,100}$/.test(s) && s !== '.' && s !== '..';
 function normT(o) {
   if (!o || typeof o.title !== 'string' || !o.title.trim()) return null;
-  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : Date.now() };
+  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null };
 }
-function normP(o) { if (!o || typeof o.name !== 'string' || !o.name.trim() || !okId(o.id)) return null; return { id: o.id, name: o.name.trim().slice(0, 60), color: okColor(o.color), order: typeof o.order === 'number' ? o.order : Date.now() }; }
+function normP(o) {
+  if (!o || typeof o.name !== 'string' || !o.name.trim() || !okId(o.id)) return null;
+  const sections = Array.isArray(o.sections) ? o.sections.filter(x => x && okId(x.id) && typeof x.name === 'string' && x.name.trim()).slice(0, 100).map(x => ({ id: x.id, name: x.name.trim().slice(0, 60) })) : [];
+  return { id: o.id, name: o.name.trim().slice(0, 60), color: okColor(o.color), order: typeof o.order === 'number' ? o.order : Date.now(), parent: okId(o.parent) && o.parent !== o.id ? o.parent : null, sections };
+}
 $('#bkGo').onclick = async () => {
   const m = $('#bkMsg'); let d; try { d = JSON.parse($('#bkIn').value); } catch { m.textContent = 'Das ist kein gültiges JSON.'; return; }
   const ps = (Array.isArray(d?.projects) ? d.projects : []).map(normP).filter(Boolean), ts = (Array.isArray(d?.tasks) ? d.tasks : []).map(normT).filter(Boolean);
@@ -563,16 +637,65 @@ $('#bkGo').onclick = async () => {
   try {
     for (let i = 0; i < items.length; i += 400) {
       const b = fb.writeBatch(fs);
-      for (const [col, o] of items.slice(i, i + 400)) { mapOf(col).set(o.id, o); b.set(fb.doc(fs, 'users', S.uid, col, o.id), strip(o)); }
+      for (const [col, o] of items.slice(i, i + 400)) { mapOf(col).set(o.id, o); bump(); b.set(fb.doc(fs, 'users', S.uid, col, o.id), strip(o)); }
       b.commit().catch(fail);
     }
     render(); m.textContent = ps.length + ' Projekte und ' + ts.length + ' Aufgaben importiert.'; $('#bkIn').value = '';
   } catch (e) { fail(e); m.textContent = 'Import fehlgeschlagen.'; }
 };
 
+/* ---------- Wischen auf dem Handy ---------- */
+// Nach rechts: erledigen. Nach links: Datum ändern.
+const SWT = 80; let sw = null, swipedAt = 0;
+const listEl = $('#list');
+listEl.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' || !e.isPrimary) return;
+  const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],.fold')) return;
+  sw = { li, id: li.dataset.id, x: e.clientX, y: e.clientY, dx: 0, on: false, pid: e.pointerId };
+});
+listEl.addEventListener('pointermove', e => {
+  if (!sw || e.pointerId !== sw.pid) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+    if (Math.abs(dx) < 12) return;
+    sw.on = true; sw.li.classList.add('swiping'); try { sw.li.setPointerCapture(e.pointerId); } catch {}
+  }
+  const w = sw.li.offsetWidth; sw.dx = Math.max(-w, Math.min(w, dx));
+  sw.li.style.setProperty('--sx', sw.dx + 'px'); sw.li.dataset.sw = sw.dx > 0 ? 'r' : 'l';
+  const arm = Math.abs(sw.dx) > SWT; if (arm !== sw.li.classList.contains('arm')) { sw.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} }
+});
+const swEnd = e => {
+  if (!sw || e.pointerId !== sw.pid) return; const s = sw; sw = null; if (!s.on) return;
+  swipedAt = Date.now(); s.li.classList.remove('swiping', 'arm'); s.li.style.removeProperty('--sx'); delete s.li.dataset.sw;
+  if (e.type === 'pointerup' && Math.abs(s.dx) > SWT) { if (s.dx > 0) toggle(s.id); else openDs(s.id); }
+};
+listEl.addEventListener('pointerup', swEnd);
+listEl.addEventListener('pointercancel', swEnd);
+
+const ds = $('#ds'); let dsId = null;
+function openDs(id) {
+  const t = S.tasks.get(id); if (!t) return; dsId = id;
+  $('#dsT').textContent = t.title || 'Ohne Titel';
+  const opts = [['0', 'Heute', today()], ['1', 'Morgen', addD(today(), 1)], ['we', 'Am Wochenende', nextWd(6, true)], ['nw', 'Nächste Woche', nextWd(1, false)]];
+  const seen = new Set(); opts.splice(0, opts.length, ...opts.filter(([, , d]) => !seen.has(d) && seen.add(d)));
+  $('#dsB').innerHTML = opts.map(([k, l, d]) => `<button type="button" data-ds="${d}">${I.cal}<span>${l}</span><i>${WDS[pd(d).getDay()]}, ${pd(d).getDate()}. ${MON[pd(d).getMonth()]}</i></button>`).join('') + (isDate(t.due) ? `<button type="button" data-ds="">${I.x}<span>Kein Datum</span><i></i></button>` : '');
+  $('#dsDate').value = isDate(t.due) ? t.due : '';
+  ds.showModal();
+}
+function setDue(id, due) {
+  const t = S.tasks.get(id); if (!t) return; if ((t.due || null) === due) return;
+  const before = [copy(t)]; put('tasks', { ...t, due, time: due ? t.time : null, recur: due ? t.recur : null });
+  toast(due ? 'Verschoben auf ' + dueLabel(due) : 'Datum entfernt', undoOf(before));
+}
+$('#dsB').addEventListener('click', e => { const b = e.target.closest('[data-ds]'); if (!b) return; ds.close(); setDue(dsId, b.dataset.ds || null); });
+$('#dsDate').addEventListener('change', e => { if (!e.target.value) return; ds.close(); setDue(dsId, e.target.value); });
+$('#dsClose').onclick = () => ds.close();
+ds.addEventListener('click', e => { if (e.target === ds) ds.close(); });
+
 /* ---------- Installation ---------- */
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-$('#instBtn').hidden = standalone;
+$('#instBtn').hidden = standalone || NATIVE;
 $('#instBtn').onclick = () => { document.body.classList.remove('nav'); $('#inst').showModal(); };
 $('#instClose').onclick = () => $('#inst').close();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -581,7 +704,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 $('#addBtn').onclick = () => openQA();
 $('#fab').onclick = () => openQA();
 addEventListener('keydown', e => {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !S.uid) return;
+  if (QUICK || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !S.uid) return;
   if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; if (document.querySelector('dialog[open]')) return;
   const k = e.key.toLowerCase();
   if (k === 'q' || k === 'a' || k === 'n') { e.preventDefault(); openQA(); }
@@ -603,7 +726,7 @@ else {
   try { fs = fb.initializeFirestore(app, { localCache: fb.persistentLocalCache({ tabManager: fb.persistentMultipleTabManager() }) }); }
   catch { fs = fb.initializeFirestore(app, {}); }
   fb.onAuthStateChanged(auth, u => {
-    if (u) { if (S.uid !== u.uid) { disconnect(); connect(u); } showLogin('none'); }
+    if (u) { if (S.uid !== u.uid) { disconnect(); connect(u); } showLogin('none'); if (QUICK) openQA({}); }
     else { disconnect(); render(); showLogin('form'); }
   });
 }
