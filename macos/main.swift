@@ -85,7 +85,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var quickLoadedAt = Date.distantPast
     var quickFailed = false
     var prevApp: NSRunningApplication?
-    let pool = WKProcessPool()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMainMenu()
@@ -115,7 +114,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func makeWebView() -> WKWebView {
         let cfg = WKWebViewConfiguration()
-        cfg.processPool = pool
         cfg.websiteDataStore = .default()
         cfg.applicationNameForUserAgent = "Version/17.0 Safari/605.1.15 HaekchenMac/1.0"
         cfg.userContentController.add(MessageProxy(self), name: "haekchen")
