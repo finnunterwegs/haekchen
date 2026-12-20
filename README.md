@@ -1,1 +1,58 @@
-# haekchen
+# Häkchen
+
+Deine eigene Aufgaben-App: Projekte, Labels, Prioritäten, Wiederholungen, Unteraufgaben und eine Schnelleingabe, die „morgen 9 Uhr p1 #Arbeit @telefon“ versteht. Häkchen läuft im Browser, lässt sich auf iPhone und Mac wie eine App installieren und funktioniert auch offline. Alle Geräte bleiben über Firebase synchron.
+
+## Aufbau
+
+| Datei | Zweck |
+| --- | --- |
+| `index.html`, `style.css`, `app.js` | Die App |
+| `config.js` | Verbindung zu deinem Firebase-Projekt |
+| `vendor/firebase.js` | Firebase-Bibliothek (Anmeldung und Datenbank), gebündelt aus dem npm-Paket `firebase` 11.10 |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Damit sich Häkchen installieren lässt und offline startet |
+| `firestore.rules` | Zugriffsregeln für die Datenbank |
+
+Gespeichert wird in Firestore unter `users/<deine Nutzer-ID>/tasks` und `users/<deine Nutzer-ID>/projects`.
+
+## Einrichtung in Firebase (einmalig)
+
+1. Auf [console.firebase.google.com](https://console.firebase.google.com) ein Projekt anlegen, zum Beispiel „haekchen“. Google Analytics brauchst du nicht.
+2. **Authentication** → *Jetzt starten* → unter *Anmeldeanbieter* „E-Mail-Adresse/Passwort“ aktivieren und speichern.
+3. Unter **Authentication → Nutzer** → *Nutzer hinzufügen*: deine E-Mail-Adresse und ein Passwort eintragen. Mit diesem Konto meldest du dich in Häkchen an. Eine Registrierung in der App gibt es bewusst nicht.
+4. **Firestore Database** → *Datenbank erstellen* → Standard-Edition, Standort `europe-west3 (Frankfurt)`, im Produktionsmodus starten.
+5. In Firestore unter **Regeln** den Inhalt von `firestore.rules` einfügen und *Veröffentlichen*.
+6. **Projekteinstellungen** (Zahnrad) → *Allgemein* → unter *Meine Apps* auf das Web-Symbol `</>` klicken, einen Namen vergeben und registrieren. Den angezeigten `firebaseConfig`-Block in `config.js` übernehmen.
+
+Die Werte in `config.js` sind nicht geheim. Sie benennen nur dein Projekt. Deine Daten schützen die Regeln aus Schritt 5: Nur ein angemeldetes Konto kommt an seine eigenen Daten.
+
+Der kostenlose Spark-Tarif reicht für eine Person bei Weitem.
+
+## Veröffentlichen
+
+Die App besteht nur aus statischen Dateien. Sie läuft auf jedem Hosting, das HTTPS bietet, zum Beispiel GitHub Pages: Repository auf *Settings → Pages* stellen, als Quelle den Branch `main` und den Ordner `/ (root)` wählen. Nach ein bis zwei Minuten ist Häkchen unter `https://<github-name>.github.io/<repository>/` erreichbar.
+
+Wenn du `app.js`, `style.css` oder `index.html` änderst, erhöhe in `sw.js` die Versionsnummer in `CACHE`. Dann räumen installierte Apps den alten Zwischenspeicher auf.
+
+## Als App installieren
+
+**iPhone und iPad:** Seite in Safari öffnen → Teilen-Symbol → „Zum Home-Bildschirm“.
+
+**Mac (ab macOS Sonoma):** Seite in Safari öffnen → Menü *Ablage* → „Zum Dock hinzufügen …“.
+
+Installierte Apps haben ihren eigenen Speicher. Melde dich darin deshalb einmal neu an.
+
+## Tastenkürzel
+
+`Q` neue Aufgabe · `/` suchen · `H` heute · `E` Eingang · `D` demnächst · `Esc` schließen · `Cmd`+`Enter` in der Beschreibung speichert.
+
+## Schnelleingabe
+
+| Eingabe | Ergebnis |
+| --- | --- |
+| `heute`, `morgen`, `übermorgen`, `Montag`, `nächste Woche`, `Wochenende` | Datum |
+| `24.12.`, `24.12.2027`, `12. März`, `in 3 Tagen`, `in 2 Wochen` | Datum |
+| `15 Uhr`, `15:30`, `9.30 Uhr` | Uhrzeit |
+| `jeden Tag`, `werktags`, `jeden Montag`, `alle 2 Wochen`, `monatlich`, `jährlich` | Wiederholung |
+| `p1` … `p4` | Priorität |
+| `#Projekt` | Projekt (wird angelegt, falls es noch fehlt) |
+| `@label` | Label |
