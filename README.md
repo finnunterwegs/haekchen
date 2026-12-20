@@ -41,6 +41,22 @@ Wenn du `app.js`, `style.css` oder `index.html` änderst, erhöhe in `sw.js` die
 
 Installierte Apps haben ihren eigenen Speicher. Melde dich darin deshalb einmal neu an.
 
+## Mac-App mit Tastenkürzel
+
+Im Ordner `macos/` liegt eine kleine Mac-App. Sie sitzt in der Menüleiste und öffnet auf Tastendruck ein Eingabefenster, wie die Schnelleingabe von Todoist. Über „Häkchen öffnen“ zeigt sie die ganze App in einem eigenen Fenster.
+
+**Fertige App laden:** Unter *Releases* → „Häkchen für den Mac“ liegt `Haekchen-macOS.zip`. GitHub baut sie bei jeder Änderung in `macos/` neu. Entpacken und `Häkchen.app` in *Programme* ziehen. Die App ist nicht bei Apple notarisiert. Beim ersten Start blockiert macOS sie deshalb: *Systemeinstellungen → Datenschutz & Sicherheit* → unten „Trotzdem öffnen“. Alternativ einmal im Terminal: `xattr -dr com.apple.quarantine "/Applications/Häkchen.app"`.
+
+**Selbst bauen:** Dafür reichen die Kommandozeilentools (`xcode-select --install`), Xcode selbst brauchst du nicht. Dann `./macos/build.sh --install`. Selbst gebaute Apps startet macOS ohne Nachfrage.
+
+Bedienung:
+
+- Standard-Tastenkürzel ist `⌃⌥A` (Control + Option + A). Im Menüleisten-Symbol unter *Tastenkürzel* lässt sich ein anderes wählen.
+- `Enter` speichert und schließt das Fenster, `Esc` oder ein Klick daneben schließt es ohne Speichern.
+- Beim ersten Start öffnet sich das Hauptfenster zum Anmelden. Danach teilen sich Fenster und Pop-up die Anmeldung.
+- *Beim Anmelden öffnen* (ab macOS 13) startet Häkchen automatisch mit dem Mac.
+- Das Pop-up lädt die Web-App von GitHub Pages. Beim ersten Öffnen braucht es deshalb Internet.
+
 ## Tastenkürzel
 
 `Q` neue Aufgabe · `/` suchen · `H` heute · `E` Eingang · `D` demnächst · `Esc` schließen · `Cmd`+`Enter` in der Beschreibung speichert.
@@ -52,7 +68,7 @@ Installierte Apps haben ihren eigenen Speicher. Melde dich darin deshalb einmal 
 | `heute`, `morgen`, `übermorgen`, `Montag`, `nächste Woche`, `Wochenende` | Datum |
 | `24.12.`, `24.12.2027`, `12. März`, `in 3 Tagen`, `in 2 Wochen` | Datum |
 | `15 Uhr`, `15:30`, `9.30 Uhr` | Uhrzeit |
-| `jeden Tag`, `werktags`, `jeden Montag`, `alle 2 Wochen`, `monatlich`, `jährlich` | Wiederholung |
+| `jeden Tag`, `werktags`, `jeden Montag`, `jeden 2. Samstag`, `alle 2 Wochen`, `monatlich`, `jährlich` | Wiederholung |
 | `p1` … `p4` | Priorität |
 | `#Projekt` | Projekt (wird angelegt, falls es noch fehlt) |
 | `@label` | Label |
