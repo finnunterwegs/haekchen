@@ -134,12 +134,27 @@
  </form>
 </dialog>
 
-<dialog id="ds" aria-label="Datum ändern">
- <div class="pad">
-  <h3 id="dsT">Datum ändern</h3>
-  <div class="dsb" id="dsB"></div>
-  <label class="fl"><span>Anderes Datum</span><input id="dsDate" type="date"></label>
-  <div class="row"><button type="button" class="sec" id="dsClose">Abbrechen</button></div>
+<dialog id="ds" aria-labelledby="dsH">
+ <div class="dsh" id="dsDrag">
+  <span class="grab" aria-hidden="true"></span>
+  <div class="dshd">
+   <button type="button" class="rnd" id="dsClose" aria-label="Schließen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+   <div class="dst"><h3 id="dsH">Datum</h3><span id="dsT"></span></div>
+   <button type="button" class="rnd" id="dsOk" aria-label="Übernehmen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9.4"/></svg></button>
+  </div>
+  <input id="dsIn" class="dsin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Datum eingeben" aria-describedby="dsP">
+  <p class="dsp" id="dsP" aria-live="polite"></p>
+ </div>
+ <div class="dsc">
+  <div class="dsq" id="dsB"></div>
+  <div class="dscal">
+   <div class="dswk" aria-hidden="true"><span>M</span><span>D</span><span>M</span><span>D</span><span>F</span><span>S</span><span>S</span></div>
+   <div class="dsinfo" id="dsInfo"></div>
+   <div class="dsbar" id="dsBar"></div>
+   <div class="dsmon" id="dsCal"></div>
+  </div>
+  <div class="dsr"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Zeit</span><b id="dsTimeV">Keine</b><button type="button" class="clr" id="dsTimeX" aria-label="Zeit entfernen" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button><svg class="chv" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><input type="time" id="dsTime" aria-label="Zeit"></div>
+  <div class="dsr"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12v-1a5 5 0 015-5h11M7 21l-3-3 3-3"/><path d="M20 12v1a5 5 0 01-5 5H4"/></svg><span>Wiederholen</span><b id="dsRecV">Keine</b><svg class="chv" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4"/></svg><select id="dsRec" aria-label="Wiederholen"></select></div>
  </div>
 </dialog>
 

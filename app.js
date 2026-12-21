@@ -608,6 +608,9 @@ function createProject(name, color, x) { const p = { id: 'p' + uid(), name: Stri
 $('#list').addEventListener('click', e => {
   if (e.target.closest('a[href]')) return;
   if (Date.now() - swipedAt < 450) { e.preventDefault(); return; }
+  // Klick aufs Datum einer offenen Aufgabe öffnet das Datums-Fenster
+  const due = e.target.closest('.due'), dli = due && due.closest('li.task[data-id]');
+  if (dli && S.tasks.get(dli.dataset.id) && !S.tasks.get(dli.dataset.id).done) { e.preventDefault(); openDs(dli.dataset.id); return; }
   const a = e.target.closest('[data-act]'); if (!a) return; const li = a.closest('[data-id]'), id = li && li.dataset.id, act = a.dataset.act;
   if (act === 'fold') { LS.set('fold.' + id, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
   if (act === 'go') { const k = a.dataset.go; if (S.view.k === 'search' && S.view.q) addRecentQ(S.view.q); go(k === 'proj' || k === 'label' ? { k, id: a.dataset.id } : { k }); return; }
@@ -1406,12 +1409,13 @@ tdd.addEventListener('close', () => { if (!TD.busy) { TD.tok = ''; TD.data = TD.
 $('#tdBtn').onclick = tdOpen;
 
 /* ---------- Wischen auf dem Handy ---------- */
-// Nach rechts: erledigen. Nach links: Datum ändern.
-const SWT = 80; let sw = null, swipedAt = 0;
+// Nach rechts: erledigen. Nach links: Datum ändern. Der Inhalt folgt dem Finger und federt zurück.
+const SWT = 80; let sw = null, swipedAt = 0, swRaf = 0;
 const listEl = $('#list');
+const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw; s.li.style.setProperty('--sx', s.dx + 'px'); s.li.dataset.sw = s.dx > 0 ? 'r' : 'l'; const arm = Math.abs(s.dx) > SWT; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
 listEl.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' || !e.isPrimary) return;
-  const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],.fold')) return;
+  const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],.fold') || li.classList.contains('swback')) return;
   sw = { li, id: li.dataset.id, x: e.clientX, y: e.clientY, dx: 0, on: false, pid: e.pointerId };
 });
 listEl.addEventListener('pointermove', e => {
@@ -1419,40 +1423,167 @@ listEl.addEventListener('pointermove', e => {
   const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
   if (!sw.on) {
     if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
-    if (Math.abs(dx) < 12) return;
-    sw.on = true; sw.li.classList.add('swiping'); try { sw.li.setPointerCapture(e.pointerId); } catch {}
+    if (Math.abs(dx) < 10) return;
+    sw.on = true; sw.x += dx > 0 ? 10 : -10; sw.li.classList.add('swiping'); try { sw.li.setPointerCapture(e.pointerId); } catch {}
   }
-  const w = sw.li.offsetWidth; sw.dx = Math.max(-w, Math.min(w, dx));
-  sw.li.style.setProperty('--sx', sw.dx + 'px'); sw.li.dataset.sw = sw.dx > 0 ? 'r' : 'l';
-  const arm = Math.abs(sw.dx) > SWT; if (arm !== sw.li.classList.contains('arm')) { sw.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} }
+  const w = sw.li.offsetWidth, raw = e.clientX - sw.x;
+  // Hinter der Schwelle etwas Widerstand, damit es sich wie ein Gummiband anfühlt
+  const a = Math.abs(raw), lim = w * 0.6, v = a <= lim ? a : lim + (a - lim) * 0.35;
+  sw.dx = Math.sign(raw) * Math.min(v, w);
+  if (!swRaf) swRaf = requestAnimationFrame(swPaint);
 });
+function swRelease(li, to, done) {
+  li.classList.add('swback'); li.classList.remove('arm');
+  requestAnimationFrame(() => li.style.setProperty('--sx', to + 'px'));
+  let fin = false; const end = () => { if (fin) return; fin = true; li.classList.remove('swiping', 'swback'); li.style.removeProperty('--sx'); delete li.dataset.sw; done?.(); };
+  li.addEventListener('transitionend', e => { if (e.propertyName === 'transform') end(); }, { once: true });
+  setTimeout(end, reduce ? 0 : 480);
+}
 const swEnd = e => {
-  if (!sw || e.pointerId !== sw.pid) return; const s = sw; sw = null; if (!s.on) return;
-  swipedAt = Date.now(); s.li.classList.remove('swiping', 'arm'); s.li.style.removeProperty('--sx'); delete s.li.dataset.sw;
-  if (e.type === 'pointerup' && Math.abs(s.dx) > SWT) { if (s.dx > 0) toggle(s.id); else openDs(s.id); }
+  if (!sw || e.pointerId !== sw.pid) return; const s = sw; sw = null; cancelAnimationFrame(swRaf); swRaf = 0; if (!s.on) return;
+  swipedAt = Date.now();
+  const go = e.type === 'pointerup' && Math.abs(s.dx) > SWT;
+  if (go && s.dx > 0) {
+    // Inhalt ganz nach rechts schieben und die Zeile dann ausblenden, ohne Zurückspringen
+    const li = s.li; li.classList.add('swback', 'swdone'); li.classList.remove('arm'); requestAnimationFrame(() => li.style.setProperty('--sx', li.offsetWidth + 'px'));
+    setTimeout(() => { toggle(s.id); setTimeout(() => { if (li.isConnected && !li.classList.contains('closing')) swRelease(li, 0); }, 420); }, reduce ? 0 : 200);
+    return;
+  }
+  swRelease(s.li, 0); if (go) openDs(s.id);
 };
 listEl.addEventListener('pointerup', swEnd);
 listEl.addEventListener('pointercancel', swEnd);
 
-const ds = $('#ds'); let dsId = null;
+/* ---------- Datums-Fenster (wie in Todoist) ---------- */
+const ds = $('#ds'); let DS = null;
+const sheetMode = () => matchMedia('(max-width: 700px)').matches;
+const WDA = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
+const DSABBR = { mo: 'montag', di: 'dienstag', mi: 'mittwoch', do: 'donnerstag', fr: 'freitag', sa: 'samstag', so: 'sonntag', mon: 'monday', tue: 'tuesday', wed: 'wednesday', thu: 'thursday', fri: 'friday', sat: 'saturday', sun: 'sunday' };
+const monS = m => MON[m] + (MON[m].length > 3 ? '' : '.');
+const longD = d => WDA[pd(d).getDay()] + ' ' + pd(d).getDate() + '. ' + monS(pd(d).getMonth()) + (pd(d).getFullYear() !== new Date().getFullYear() ? ' ' + pd(d).getFullYear() : '');
+const DSI = {
+  today: d => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><text x="12" y="17.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="currentColor" font-family="-apple-system,system-ui,sans-serif">${d}</text></svg>`,
+  tom: '<circle cx="12" cy="12" r="4"/><path d="M12 2.8v1.9M12 19.3v1.9M5.5 5.5l1.3 1.3M17.2 17.2l1.3 1.3M2.8 12h1.9M19.3 12h1.9M5.5 18.5l1.3-1.3M17.2 6.8l1.3-1.3"/>',
+  later: '<rect x="4" y="4" width="16" height="16" rx="3.8"/><circle cx="8.8" cy="15.2" r="1.4" fill="currentColor" stroke="none"/>',
+  we: '<path d="M5.5 11V8.3A2.8 2.8 0 018.3 5.5h7.4a2.8 2.8 0 012.8 2.8V11"/><path d="M3.5 13.3a2 2 0 014 0v1.2h9v-1.2a2 2 0 014 0v4.2a1.5 1.5 0 01-1.5 1.5h-14a1.5 1.5 0 01-1.5-1.5z"/><path d="M6 19v1.5M18 19v1.5"/>',
+  nw: '<path d="M11 19.5H7a3 3 0 01-3-3v-9a3 3 0 013-3h9a3 3 0 013 3v3"/><path d="M4 9h15"/><circle cx="17" cy="17" r="4.6" fill="currentColor" stroke="none"/><path d="M15 17h4M17.6 15.4l1.6 1.6-1.6 1.6" stroke="var(--bg)" stroke-width="1.6"/>',
+  none: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>'
+};
+const dsIc = (k, x) => k === 'today' ? DSI.today(x) : `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DSI[k]}</svg>`;
+function dsQuick() {
+  const t = today(), wd = pd(t).getDay(), cur = DS.due, out = [];
+  if (cur !== t) out.push(['today', 'Heute', t]);
+  out.push(['tom', 'Morgen', addD(t, 1)]);
+  if (wd >= 1 && wd <= 3) out.push(['later', 'Später in dieser Woche', addD(t, 2)]);
+  out.push(['we', wd === 6 || wd === 0 ? 'Nächstes Wochenende' : 'Dieses Wochenende', wd === 6 ? addD(t, 7) : nextWd(6, true)]);
+  out.push(['nw', 'Nächste Woche', nextWd(1, false)]);
+  const seen = new Set();
+  return out.filter(([, , d]) => !seen.has(d) && seen.add(d)).map(([k, l, d]) => `<button type="button" class="q-${k}" data-ds="${d}">${dsIc(k, pd(d).getDate())}<span>${l}</span><i>${WDA[pd(d).getDay()]}${k === 'nw' || diff(t, d) > 6 ? ' ' + pd(d).getDate() + '. ' + monS(pd(d).getMonth()) : ''}</i></button>`).join('')
+    + (cur ? `<button type="button" class="q-none" data-ds="">${dsIc('none')}<span>Kein Datum</span><i></i></button>` : '');
+}
+function dsCounts() { const m = new Map(); for (const t of opn()) if (t.due) { const a = m.get(t.due); if (a) a.push(t); else m.set(t.due, [t]); } return m; }
+function dsCal() {
+  const t = today(), td = pd(t), mon = new Date(td); mon.setDate(td.getDate() - (td.getDay() + 6) % 7);
+  let h = '';
+  for (let m = 0; m < 14; m++) {
+    const first = new Date(td.getFullYear(), td.getMonth() + m, 1), last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const start = m ? 1 : (mon.getMonth() === td.getMonth() ? mon.getDate() : 1), lead = (new Date(first.getFullYear(), first.getMonth(), start).getDay() + 6) % 7;
+    h += `<section class="dsm">${m ? `<h4>${MONL[first.getMonth()]}${first.getFullYear() !== td.getFullYear() ? ' ' + first.getFullYear() : ''}</h4>` : ''}<div class="dsg">${'<span></span>'.repeat(lead)}`;
+    for (let d = start; d <= last; d++) {
+      const v = ymd(new Date(first.getFullYear(), first.getMonth(), d)), past = v < t, n = DS.counts.get(v)?.length || 0;
+      h += `<button type="button" data-ds="${v}" class="${v === t ? 'tod' : ''}${v === DS.due ? ' sel' : ''}"${past ? ' disabled' : ''} aria-label="${esc(longD(v))}${n ? ', ' + n + (n === 1 ? ' Aufgabe' : ' Aufgaben') : ''}">${d}${n ? '<i></i>' : ''}</button>`;
+    }
+    h += '</div></section>';
+  }
+  return h;
+}
+function dsInfo(d) {
+  const ts = DS.counts.get(d) || [], n = ts.length;
+  $('#dsInfo').textContent = longD(d) + ' · ' + (n ? n + (n === 1 ? ' Aufgabe' : ' Aufgaben') : 'keine Aufgaben');
+  const by = new Map(); for (const x of ts) { const c = okColor(P(x.project).color); by.set(c, (by.get(c) || 0) + 1); }
+  $('#dsBar').innerHTML = [...by].map(([c, k]) => `<i style="background:${c};flex:${k}"></i>`).join('');
+}
+function dsFill() {
+  const d = DS.due, r = DS.recur;
+  $('#dsB').innerHTML = dsQuick();
+  for (const b of $('#dsCal').querySelectorAll('.sel')) b.classList.remove('sel');
+  if (d) $('#dsCal').querySelector(`[data-ds="${d}"]`)?.classList.add('sel');
+  $('#dsIn').placeholder = d ? longD(d) + (DS.time ? ', ' + DS.time : '') : 'Datum eingeben, z. B. „Fr 9 Uhr“';
+  $('#dsTimeV').textContent = DS.time || 'Keine'; $('#dsTime').value = DS.time || ''; $('#dsTimeX').hidden = !DS.time;
+  $('#dsRec').innerHTML = recOpts(recKey(r), d); $('#dsRecV').textContent = r ? recText(r, d) : 'Keine';
+  const t = S.tasks.get(DS.id), ch = !!t && ((t.due || null) !== (d || null) || (t.time || null) !== (DS.time || null) || JSON.stringify(t.recur || null) !== JSON.stringify(r || null));
+  $('#dsOk').classList.toggle('on', ch); $('#dsOk').disabled = !ch;
+  dsInfo(d || today());
+}
 function openDs(id) {
-  const t = S.tasks.get(id); if (!t) return; dsId = id;
-  $('#dsT').textContent = t.title || 'Ohne Titel';
-  const opts = [['0', 'Heute', today()], ['1', 'Morgen', addD(today(), 1)], ['we', 'Am Wochenende', nextWd(6, true)], ['nw', 'Nächste Woche', nextWd(1, false)]];
-  const seen = new Set(); opts.splice(0, opts.length, ...opts.filter(([, , d]) => !seen.has(d) && seen.add(d)));
-  $('#dsB').innerHTML = opts.map(([k, l, d]) => `<button type="button" data-ds="${d}">${I.cal}<span>${l}</span><i>${WDS[pd(d).getDay()]}, ${pd(d).getDate()}. ${MON[pd(d).getMonth()]}</i></button>`).join('') + (isDate(t.due) ? `<button type="button" data-ds="">${I.x}<span>Kein Datum</span><i></i></button>` : '');
-  $('#dsDate').value = isDate(t.due) ? t.due : '';
-  ds.showModal();
+  const t = S.tasks.get(id); if (!t) return;
+  DS = { id, due: t.due || null, time: t.time || null, recur: t.recur || null, counts: dsCounts() };
+  $('#dsT').textContent = t.title || 'Ohne Titel'; $('#dsIn').value = ''; $('#dsP').textContent = '';
+  $('#dsCal').innerHTML = dsCal(); dsFill();
+  ds.classList.remove('out'); ds.style.removeProperty('--dy'); ds.showModal();
+  const cal = $('#dsCal'), sel = cal.querySelector('.sel'); $('.dsc').scrollTop = 0; cal.scrollTop = 0;
+  if (sel) cal.scrollTop = Math.max(0, sel.getBoundingClientRect().top - cal.getBoundingClientRect().top - 52);
+  if (!sheetMode()) $('#dsIn').focus(); else $('#dsOk').focus({ preventScroll: true });
 }
-function setDue(id, due) {
-  const t = S.tasks.get(id); if (!t) return; if ((t.due || null) === due) return;
-  const before = [copy(t)]; put('tasks', { ...t, due, time: due ? t.time : null, recur: due ? t.recur : null });
-  toast(due ? 'Verschoben auf ' + dueLabel(due) : 'Datum entfernt', undoOf(before));
+// Schließen mit Animation (nach unten weg)
+function dsHide() {
+  if (!ds.open || ds.classList.contains('out')) return;
+  if (reduce) { ds.close(); return; }
+  ds.classList.add('out'); let fin = false;
+  const end = () => { if (fin) return; fin = true; ds.close(); ds.classList.remove('out'); ds.style.removeProperty('--dy'); };
+  ds.addEventListener('animationend', end, { once: true }); setTimeout(end, 320);
 }
-$('#dsB').addEventListener('click', e => { const b = e.target.closest('[data-ds]'); if (!b) return; ds.close(); setDue(dsId, b.dataset.ds || null); });
-$('#dsDate').addEventListener('change', e => { if (!e.target.value) return; ds.close(); setDue(dsId, e.target.value); });
-$('#dsClose').onclick = () => ds.close();
-ds.addEventListener('click', e => { if (e.target === ds) ds.close(); });
+function dsSave(due, time, recur) {
+  const t = S.tasks.get(DS?.id); if (!t) { dsHide(); return; }
+  if (recur && !due) due = recStart(recur);
+  const nt = { ...t, due: due || null, time: due ? time || null : null, recur: due ? recur || null : null };
+  if (nt.recur && (nt.recur.u === 'm' || nt.recur.u === 'y')) nt.recur = { ...nt.recur, day: pd(nt.due).getDate() };
+  dsHide();
+  if (nt.due === (t.due || null) && nt.time === (t.time || null) && JSON.stringify(nt.recur) === JSON.stringify(t.recur || null)) return;
+  const before = [copy(t)]; put('tasks', nt);
+  toast(nt.due ? (nt.due !== (t.due || null) ? 'Verschoben auf ' : 'Geändert: ') + dueLabel(nt.due) + (nt.time ? ', ' + nt.time : '') + (nt.recur ? ' · ' + recText(nt.recur, nt.due) : '') : 'Datum entfernt', undoOf(before));
+}
+// Eingabe wie „morgen 9 Uhr“ oder „jeden Montag“
+function dsParse() {
+  const v = $('#dsIn').value.trim(); if (!v) { $('#dsP').textContent = ''; return null; }
+  // Kurzformen der Wochentage („Fr“, „Mo.“) nur hier erlauben, im Aufgabentitel wären sie zu mehrdeutig
+  const full = v.replace(/(^|\s)(mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun)\.?(?=\s|$)/gi, (m, a, w) => a + DSABBR[w.toLowerCase()]);
+  const r = parse('x ' + full), ok = r.title === 'x' && (r.due || r.recur || r.time);
+  $('#dsP').textContent = ok ? longD(r.due) + (r.time ? ', ' + r.time : '') + (r.recur ? ' · ' + recText(r.recur, r.due) : '') : 'Nicht erkannt. Versuch z. B. „morgen“, „Fr 9 Uhr“, „24.12.“ oder „jeden Montag“.';
+  $('#dsP').classList.toggle('bad', !ok);
+  return ok ? r : null;
+}
+$('#dsIn').addEventListener('input', dsParse);
+$('#dsIn').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const r = dsParse(); if (r) dsSave(r.due, r.time, r.recur || (r.due === DS.due ? DS.recur : null)); else if (!$('#dsIn').value.trim()) dsSave(DS.due, DS.time, DS.recur); });
+ds.addEventListener('click', e => {
+  if (e.target === ds) { dsHide(); return; }
+  const b = e.target.closest('[data-ds]'); if (!b || b.disabled) return;
+  const d = b.dataset.ds || null; dsSave(d, d ? DS.time : null, d ? DS.recur : null);
+});
+$('#dsCal').addEventListener('pointerover', e => { const b = e.target.closest('[data-ds]'); if (b && !b.disabled) dsInfo(b.dataset.ds); });
+$('#dsCal').addEventListener('focusin', e => { const b = e.target.closest('[data-ds]'); if (b) dsInfo(b.dataset.ds); });
+$('#dsCal').addEventListener('pointerleave', () => DS && dsInfo(DS.due || today()));
+$('#dsTime').addEventListener('click', e => { try { e.target.showPicker(); } catch {} });
+$('#dsTime').addEventListener('change', e => { DS.time = e.target.value || null; if (DS.time && !DS.due) DS.due = today(); dsFill(); });
+$('#dsTimeX').onclick = () => { DS.time = null; dsFill(); };
+$('#dsRec').addEventListener('change', e => { DS.recur = keyRec(e.target.value, DS.due); if (DS.recur && !DS.due) DS.due = recStart(DS.recur); dsFill(); });
+$('#dsOk').onclick = () => { const r = dsParse(); if (r) dsSave(r.due, r.time, r.recur || DS.recur); else dsSave(DS.due, DS.time, DS.recur); };
+$('#dsClose').onclick = dsHide;
+ds.addEventListener('cancel', e => { e.preventDefault(); dsHide(); });
+// Nach unten ziehen schließt das Fenster
+let dsDrag = null;
+$('#dsDrag').addEventListener('pointerdown', e => { if (!sheetMode() || e.target.closest('button,input') || !e.isPrimary) return; dsDrag = { y: e.clientY, t: performance.now(), dy: 0, pid: e.pointerId, v: 0 }; ds.classList.add('drag'); try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} });
+$('#dsDrag').addEventListener('pointermove', e => {
+  if (!dsDrag || e.pointerId !== dsDrag.pid) return; const now = performance.now(), raw = e.clientY - dsDrag.y;
+  dsDrag.v = (raw - dsDrag.dy) / Math.max(1, now - dsDrag.t); dsDrag.t = now; dsDrag.dy = raw;
+  ds.style.setProperty('--dy', (raw > 0 ? raw : raw / 4) + 'px');
+});
+const dsDragEnd = e => {
+  if (!dsDrag || e.pointerId !== dsDrag.pid) return; const d = dsDrag; dsDrag = null; ds.classList.remove('drag');
+  if (d.dy > 110 || (d.dy > 30 && d.v > 0.5)) dsHide(); else ds.style.setProperty('--dy', '0px');
+};
+$('#dsDrag').addEventListener('pointerup', dsDragEnd);
+$('#dsDrag').addEventListener('pointercancel', dsDragEnd);
 
 /* ---------- Installation ---------- */
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
