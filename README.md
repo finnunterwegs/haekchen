@@ -100,4 +100,10 @@ Eine kopierte Liste mit mehreren Zeilen wird beim Einfügen zu einzelnen Aufgabe
 
 - **Bald fällig:** Im Projekt (z. B. Geburtstage) oder in einer Aufgabe einstellen, wie viele Tage vorher sie schon in *Heute* erscheint. Dort stehen auch Aufgaben, deren Frist erreicht ist.
 - **Sortieren per Ziehen:** Im Eingang und in Projekten mit Sortierung *Manuell*. Mit der Maus einfach ziehen, auf dem Handy kurz gedrückt halten. Nach rechts ziehen macht eine Unteraufgabe.
+- **Anzeige:** Oben rechts in jeder Liste. Liste, Board oder Kalender, dazu Gruppieren, Sortieren, Filtern und erledigte Aufgaben einblenden. Gilt je Liste.
+- **Mehrere Aufgaben auf einmal:** Über ••• → *Aufgaben auswählen* oder mit ⌘/Strg-Klick. Dann gemeinsam erledigen, verschieben, Datum, Priorität oder Label setzen.
+- **Filter:** Gespeicherte Suchen wie `heute & p1`, `#Projekt & !kein datum` oder `7 tage | überfällig`. Ein Komma macht eine zweite Liste. Projekte, Filter und Labels lassen sich als Favoriten anheften.
+- **Statistik:** Erledigte Aufgaben pro Tag und Woche, Tages- und Wochenziel und die Serie der Tage, an denen das Tagesziel erreicht wurde. Unter *Einstellungen*.
+- **Projektkommentare und Aktivität:** Über ••• in einem Projekt. Die Aktivität zeigt, was hinzugefügt, erledigt und kommentiert wurde.
+- **Wischen:** Was beim Wischen nach rechts und links passiert, lässt sich unter *Einstellungen* wählen (Erledigen, Datum, Erinnerung, Priorität, Verschieben, Löschen).
 - **Aus anderen Apps:** `…/haekchen/?add=Text` öffnet die Schnelleingabe ausgefüllt. Die Anleitung für einen iOS-Kurzbefehl steht in der App unter *Aus anderen Apps hinzufügen*.

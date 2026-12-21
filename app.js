@@ -110,7 +110,9 @@ const I = {
   move: sv('<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 4v16"/>'),
   filt: sv('<path d="M4 5h16l-6.2 7.6V19l-3.6-1.8v-4.6z"/>'),
   star: sv('<path d="M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.8-5 2.8 1-5.6-4.1-3.9 5.6-.7z"/>'),
-  gear: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>')
+  gear: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
+  chart: sv('<path d="M4 20h16"/><path d="M7.5 16v-4M12 16V7M16.5 16v-7"/>'),
+  pulse: sv('<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>')
 };
 // Symbole für Projekte (wie das Flugzeug bei „Inbound“ in Todoist). Ohne Symbol zeigt ein Projekt seinen Farbpunkt.
 const PICO = {
@@ -178,7 +180,13 @@ const INBOX = { id: 'inbox', name: 'Eingang', color: '#7a7d83' };
 const P = id => id === 'inbox' || !id ? INBOX : S.projects.get(id) || INBOX;
 const isInbox = t => !t.project || t.project === 'inbox' || (S.loaded && !S.projects.has(t.project));
 const all = () => [...S.tasks.values()];
-const opn = () => all().filter(t => !t.done);
+// Projektkommentare hängen an einer eigenen Aufgabe je Projekt, die in keiner Liste auftaucht
+const pcId = p => 'pc' + String(p).replace(/[^\w-]/g, '').slice(0, 60);
+const isPcT = t => !!t && t.id === pcId(t.project);
+const opn = () => all().filter(t => !t.done && !isPcT(t));
+// Wann eine Aufgabe erledigt wurde, wiederkehrende mit jedem Termin
+const histOf = t => Array.isArray(t?.hist) ? t.hist.filter(x => typeof x === 'number' && x > 0).slice(-60) : [];
+const doneTimes = t => { if (isPcT(t)) return []; const a = histOf(t); if (!a.length && t.recur && typeof t.lastDone === 'number') a.push(t.lastDone); if (t.done && typeof t.doneAt === 'number' && !a.includes(t.doneAt)) a.push(t.doneAt); return a; };
 let ver = 0, kIdx = null, kVer = -1;
 const bump = () => { ver++; };
 const kids = id => { if (kVer !== ver) { kIdx = new Map(); for (const t of S.tasks.values()) if (t.parent) { const a = kIdx.get(t.parent); if (a) a.push(t); else kIdx.set(t.parent, [t]); } kVer = ver; } return (kIdx.get(id) || []).slice(); };
@@ -620,6 +628,7 @@ const voNone = () => empty('Keine passenden Aufgaben', 'Unter „Anzeige“ ist 
 let toolsKey = '';
 function setTools(key, html, cap = '') { if (key === toolsKey) return; toolsKey = key; $('#tools').innerHTML = html; $('#ncap').innerHTML = cap; }
 function renderMain() {
+  document.querySelector('.ctip.on')?.classList.remove('on');
   const v = S.view, t0 = today(), L = $('#list'); S.rows = [];
   let h = '', title = '', sub = '', tk = v.k, tools = '', cap = '';
   if (!S.loaded && !S.tasks.size) { $('#title').textContent = v.k === 'today' ? 'Heute' : 'Häkchen'; $('#sub').textContent = ''; setTools('', ''); L.innerHTML = '<p class="loading">Lade deine Aufgaben …</p>'; return; }
@@ -711,6 +720,8 @@ function renderMain() {
     title = 'Einstellungen'; tk = 'settings';
     const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
     h = `<section class="bsec"><div class="bsh"><span class="bsht">Konto</span></div><div class="bcard"><div class="bacct"><span class="av">${esc((S.email || '?')[0].toUpperCase())}</span><span><b>${esc(S.email || '')}</b><small id="bsync"></small></span></div><ul class="blist">${act('out', I.out, 'Abmelden')}</ul></div></section>`
+      + `<section class="bsec"><div class="bsh"><span class="bsht">Produktivität</span></div><div class="bcard"><ul class="blist">${act('gostats', I.chart, 'Statistik')}${act('goact', I.pulse, 'Aktivität')}</ul></div></section>`
+      + `<section class="bsec"><div class="bsh"><span class="bsht">Wischen in Listen</span></div><div class="bcard"><ul class="blist">${swSel('r', 'Nach rechts wischen')}${swSel('l', 'Nach links wischen')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">App</span></div><div class="bcard"><ul class="blist">${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}</ul></div></section>`;
   } else if (v.k === 'search') {
@@ -747,10 +758,17 @@ function renderMain() {
       return `<li class="prow"><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${14 + 22 * d}px"` : ''}>${pIco(p)}<span>${esc(p.name)}</span><span class="n">${cnt.get(p.id) || ''}</span></button>${kids ? `<button class="pfold" type="button" data-act="pfold" data-id="${esc(p.id)}" aria-expanded="${!f}" aria-label="Unterprojekte von „${esc(p.name)}“ ${f ? 'zeigen' : 'verbergen'}">${I.chev}</button>` : ''}</li>`;
     }).join('');
     h += `<section class="bsec">${sh('proj', 'Meine Projekte', `<button class="bplus" type="button" data-act="newproj" aria-label="Neues Projekt">${I.plus}</button>`)}${fold('proj') ? '' : `<div class="bcard"><ul class="blist pblist">${rows || '<li class="empty-side">Noch keine Projekte.</li>'}</ul></div>`}</section>`;
+  } else if (v.k === 'stats') {
+    title = 'Statistik'; tk = 'stats'; h = statsView();
+  } else if (v.k === 'act') {
+    const pid = v.id && (v.id === 'inbox' || S.projects.has(v.id)) ? v.id : '';
+    title = 'Aktivität'; sub = pid ? (pid === 'inbox' ? 'Eingang' : S.projects.get(pid).name) : 'Alle Projekte'; tk = 'act:' + pid + ':' + S.projects.size;
+    tools = `<select id="actProj" aria-label="Projekt wählen"><option value="">Alle Projekte</option><option value="inbox"${pid === 'inbox' ? ' selected' : ''}>Eingang</option>${projTree(true).map(([p, d]) => `<option value="${esc(p.id)}"${p.id === pid ? ' selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}${p.archived ? ' (archiviert)' : ''}</option>`).join('')}</select>`;
+    h = actView(pid);
   } else if (v.k === 'done') {
     title = 'Erledigt'; loadArchive();
     const pf = S.doneProj && (S.doneProj === 'inbox' || S.projects.has(S.doneProj)) ? S.doneProj : '', inP = pf ? (pf === 'inbox' ? new Set(['inbox']) : subProjs(pf)) : null;
-    const ds = [...all().filter(t => t.done), ...arcOnly()].filter(t => !inP || inP.has(t.project || 'inbox') || (pf === 'inbox' && isInbox(t))).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+    const ds = [...all().filter(t => t.done), ...arcOnly()].filter(t => !isPcT(t)).filter(t => !inP || inP.has(t.project || 'inbox') || (pf === 'inbox' && isInbox(t))).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
     const busy = !!ARC.loading || !ARC.idxReady; sub = ds.length ? ds.length.toLocaleString('de-DE') + ' erledigt' + (busy ? ' …' : '') : '';
     tools = `<select id="doneProj" aria-label="Projekt filtern"><option value="">Alle Projekte</option><option value="inbox"${pf === 'inbox' ? ' selected' : ''}>Eingang</option>${projTree(true).map(([p, d]) => `<option value="${esc(p.id)}"${p.id === pf ? ' selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}${p.archived ? ' (archiviert)' : ''}</option>`).join('')}</select>`;
     tk = 'done:' + pf + ':' + S.projects.size;
@@ -769,8 +787,8 @@ function renderMain() {
   $('#title').textContent = title; $('#sub').textContent = sub; $('#nbT').textContent = title; $('#nbS').textContent = sub; setTools(tk, tools, cap); L.innerHTML = h;
   if (v.k === 'upcoming') upVars();
   if (S.sel) selBar();
-  $('#back').hidden = !['proj', 'label', 'upcoming', 'done', 'filter', 'fl', 'settings'].includes(v.k); status();
-  $('#backT').textContent = S.backTo?.k === 'fl' ? 'Filter & Labels' : 'Durchsuchen';
+  $('#back').hidden = !['proj', 'label', 'upcoming', 'done', 'filter', 'fl', 'settings', 'stats', 'act'].includes(v.k); status();
+  $('#backT').textContent = backLabel(S.backTo);
   document.title = title && title !== 'Häkchen' ? title + ' · Häkchen' : 'Häkchen';
   nbSpy();
 }
@@ -782,6 +800,7 @@ function nbSpy() {
   b.toggle('sc-t', sc.scrollTop > 2 && (!h.offsetHeight || h.getBoundingClientRect().bottom < nb.getBoundingClientRect().bottom + 2));
 }
 $('#scroller').addEventListener('scroll', () => { if (!nbRaf) nbRaf = requestAnimationFrame(nbSpy); }, { passive: true });
+const backLabel = b => !b ? 'Durchsuchen' : b.k === 'proj' ? S.projects.get(b.id)?.name || 'Projekt' : b.k === 'filter' ? S.views.get(b.id)?.name || 'Filter' : b.k === 'label' ? b.id : ({ fl: 'Filter & Labels', settings: 'Einstellungen', inbox: 'Eingang', today: 'Heute', upcoming: 'Demnächst', done: 'Erledigt', stats: 'Statistik', act: 'Aktivität', browse: 'Durchsuchen' })[b.k] || 'Zurück';
 function renderSide() {
   const t0 = today(), op = opn(), v = S.view;
   const nTo = op.filter(t => isDate(t.due) && t.due <= t0).length, nIn = op.filter(t => !t.parent && isInbox(t)).length;
@@ -809,7 +828,7 @@ function renderTabs() {
   $('#tabs').innerHTML = tabs.map(([k, l, ic]) => `<button type="button" data-tab="${k}"${k === on ? ' class="on" aria-current="page"' : ''}>${ic}<span>${l}</span></button>`).join('');
 }
 function renderLists() { renderSide(); renderMain(); renderTabs(); }
-function render() { renderLists(); if (S.open) (ms.open ? msFill(false) : fillDetail(false)); if (qa.open) fillQA(); status(); remSoon(); }
+function render() { renderLists(); if (S.open) (ms.open ? msFill(false) : fillDetail(false)); if (qa.open) fillQA(); if (pcd.open) pcFill(); status(); remSoon(); }
 
 /* ---------- Demnächst: Wochenleiste wie in Todoist ---------- */
 // Oben eine Woche (aufgeklappt ein Monat), darunter alle Tage. Tippen auf einen Tag springt hin, Scrollen markiert den Tag oben.
@@ -906,15 +925,15 @@ document.addEventListener('pointerup', e => {
 document.addEventListener('pointercancel', e => { if (upSw && e.pointerId === upSw.id) upSw = null; });
 
 /* ---------- Navigation ---------- */
-const NAVK = ['inbox', 'today', 'upcoming', 'done', 'browse', 'fl', 'settings'];
-const hashOf = v => v.k === 'proj' ? 'p-' + v.id : v.k === 'filter' ? 'f-' + v.id : v.k === 'label' ? 'l-' + encodeURIComponent(v.id) : NAVK.includes(v.k) ? v.k : '';
-const vOf = (k, id) => k === 'proj' || k === 'label' || k === 'filter' ? { k, id } : { k };
+const NAVK = ['inbox', 'today', 'upcoming', 'done', 'browse', 'fl', 'settings', 'stats', 'act'];
+const hashOf = v => v.k === 'act' && v.id ? 'a-' + v.id : v.k === 'proj' ? 'p-' + v.id : v.k === 'filter' ? 'f-' + v.id : v.k === 'label' ? 'l-' + encodeURIComponent(v.id) : NAVK.includes(v.k) ? v.k : '';
+const vOf = (k, id) => k === 'proj' || k === 'label' || k === 'filter' || (k === 'act' && id) ? { k, id } : { k };
 function go(v, o = {}) {
   if (v.k === 'proj' && v.id) addRecentV('proj:' + v.id);
   if (v.k === 'upcoming' && S.view?.k !== 'upcoming') { S.upSel = today(); S.upWeek = null; S.upMonth = false; }
   if (S.sel) { S.sel = null; document.body.classList.remove('selecting'); selbar.hidden = true; }
   if (vod.open) voHide();
-  if (v.k !== S.view?.k || v.id !== S.view?.id) { S.calMon = null; S.calSel = null; S.backTo = (v.k === 'filter' || v.k === 'label') && S.view?.k === 'fl' ? { k: 'fl' } : (v.k === 'filter' || v.k === 'label') && S.backTo?.k === 'fl' && S.view?.k === v.k ? S.backTo : null; }
+  if (v.k !== S.view?.k || v.id !== S.view?.id) { S.calMon = null; S.calSel = null; S.backTo = v.k === 'stats' || v.k === 'act' ? (S.view?.k === 'stats' || S.view?.k === 'act' ? S.backTo : S.view && S.view.k !== 'search' ? { k: S.view.k, id: S.view.id } : null) : (v.k === 'filter' || v.k === 'label') && S.view?.k === 'fl' ? { k: 'fl' } : (v.k === 'filter' || v.k === 'label') && S.backTo?.k === 'fl' && S.view?.k === v.k ? S.backTo : null; }
   S.view = v; if (v.k !== 'search') { $('#q').value = ''; S.prev = null; }
   const h = hashOf(v); if (h && !o.fromHash && location.hash !== '#' + h) history.replaceState(null, '', '#' + h);
   document.body.classList.remove('nav'); S.doneLimit = 100; renderLists(); $('#scroller').scrollTop = 0;
@@ -924,6 +943,7 @@ function fromHash() {
   if (NAVK.includes(h)) return { k: h };
   if (/^p-[\w.~:@+-]+$/.test(h)) return { k: 'proj', id: h.slice(2) };
   if (/^f-[\w.~:@+-]+$/.test(h)) return { k: 'filter', id: h.slice(2) };
+  if (/^a-[\w.~:@+-]+$/.test(h)) return { k: 'act', id: h.slice(2) };
   if (h.startsWith('l-') && h.length > 2) return { k: 'label', id: h.slice(2) };
   return null;
 }
@@ -950,7 +970,7 @@ function finish(t, now) {
     const nd = nextDue(t.recur, isDate(t.due) ? t.due : today());
     for (const k of descOf(t.id)) if (k.done) put('tasks', { ...k, done: false, doneAt: null });
     const rc = t.recur.after && (t.recur.u === 'm' || t.recur.u === 'y') ? { ...t.recur, day: pd(nd).getDate() } : t.recur;
-    put('tasks', { ...t, due: nd, recur: rc, lastDone: now }); return nd;
+    put('tasks', { ...t, due: nd, recur: rc, lastDone: now, hist: [...(histOf(t).length || typeof t.lastDone !== 'number' ? histOf(t) : [t.lastDone]), now].slice(-60) }); return nd;
   }
   put('tasks', { ...t, done: true, doneAt: now });
   for (const k of descOf(t.id)) if (!k.done) put('tasks', { ...k, done: true, doneAt: now });
@@ -1001,6 +1021,10 @@ $('#list').addEventListener('click', e => {
   if (act === 'caltoday') { S.calMon = today().slice(0, 7); S.calSel = today(); renderMain(); return; }
   if (act === 'addsec') { openSec(S.view.id, null); return; }
   if (act === 'bk') { $('#bkBtn').click(); return; }
+  if (act === 'gostats') { go({ k: 'stats' }); return; }
+  if (act === 'goact') { go({ k: 'act' }); return; }
+  if (act === 'pcopen') { openPc(a.dataset.p); return; }
+  if (act === 'goal') { const k = a.dataset.k, v0 = goalOf(k) + +a.dataset.n; if (v0 >= GOAL[k][1] && v0 <= GOAL[k][2]) { LS.set('goal.' + k, v0); renderMain(); requestAnimationFrame(() => $(`[data-act="goal"][data-k="${k}"][data-n="${a.dataset.n}"]`)?.focus({ preventScroll: true })); } return; }
   if (act === 'td') { tdOpen(); return; }
   if (act === 'shr') { openShare(); return; }
   if (act === 'rm') { openRemDlg(); return; }
@@ -1022,7 +1046,8 @@ $('#tabs').addEventListener('click', e => {
   go({ k });
 });
 $('#back').onclick = () => go(S.backTo || { k: 'browse' });
-$('#tools').addEventListener('change', e => { if (e.target.id === 'doneProj') { S.doneProj = e.target.value; S.doneLimit = 100; renderMain(); } });
+$('#tools').addEventListener('change', e => { if (e.target.id === 'doneProj') { S.doneProj = e.target.value; S.doneLimit = 100; renderMain(); } if (e.target.id === 'actProj') go(vOf('act', e.target.value)); });
+$('#list').addEventListener('change', e => { const d = e.target.dataset?.swdir; if (d) { LS.set('sw.' + d, e.target.value); toast('Gespeichert: ' + (d === 'r' ? 'nach rechts' : 'nach links') + ' = ' + SWA[swAct(d)][0]); } });
 $('#ncap').addEventListener('pointerdown', () => { mnHeld = mnu.matches(':popover-open') ? MU?.btn : null; });
 $('#ncap').addEventListener('click', e => {
   if (e.target.closest('#voBtn')) voOpen(e.target.closest('#voBtn'));
@@ -1030,6 +1055,8 @@ $('#ncap').addEventListener('click', e => {
 });
 $('#side').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; go(vOf(b.dataset.go, b.dataset.id)); });
 $('#newFilt').onclick = () => openFilter(null);
+$('#stBtn').onclick = () => go({ k: 'stats' });
+$('#setBtn').onclick = () => go({ k: 'settings' });
 $('#menuBtn').onclick = () => document.body.classList.add('nav');
 $('#scrim').onclick = () => document.body.classList.remove('nav');
 $('#q').addEventListener('input', e => { const q = e.target.value.trim(); if (q) { if (S.view.k !== 'search') S.prev = S.view; S.view = { k: 'search', q }; renderLists(); } else if (S.view.k === 'search') { const p = S.prev || { k: 'today' }; S.prev = null; S.view = p; renderLists(); } });
@@ -1297,8 +1324,8 @@ async function sendNote(inp, L) {
 }
 $('#dNoteF').addEventListener('submit', e => { e.preventDefault(); sendNote($('#dNoteIn'), $('#dNotes')); });
 $('#dNoteIn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#dNoteF').requestSubmit(); } });
-async function notesClick(e) {
-  const a = e.target.closest('[data-note]'), li = e.target.closest('[data-nid]'), t = cur(); if (!a || !li || !t) return;
+async function notesClick(e, t0) {
+  const a = e.target.closest('[data-note]'), li = e.target.closest('[data-nid]'), t = t0 || cur(); if (!a || !li || !t) return;
   const n = notesOf(t).find(x => x.id === li.dataset.nid); if (!n) return;
   if (a.dataset.note === 'del') {
     const before = copy(t); put('tasks', { ...t, notes: notesOf(t).filter(x => x.id !== n.id) });
@@ -1415,7 +1442,7 @@ $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(a
 $('#bkFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#bkIn').value = await f.text(); };
 function normT(o) {
   if (!o || typeof o.title !== 'string' || !o.title.trim()) return null;
-  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, deadline: isDate(o.deadline) ? o.deadline : null, ...(okPre(o.pre) ? { pre: o.pre } : {}), ...(remsOf(o).length ? { rem: remsOf(o).map(r => r.at ? { id: r.id, at: r.at } : { id: r.id, min: r.min }) } : {}), notes: normNotes(o.notes) };
+  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, deadline: isDate(o.deadline) ? o.deadline : null, ...(okPre(o.pre) ? { pre: o.pre } : {}), ...(typeof o.lastDone === 'number' ? { lastDone: o.lastDone } : {}), ...(histOf(o).length ? { hist: histOf(o) } : {}), ...(remsOf(o).length ? { rem: remsOf(o).map(r => r.at ? { id: r.id, at: r.at } : { id: r.id, min: r.min }) } : {}), notes: normNotes(o.notes) };
 }
 function normP(o) {
   if (!o || typeof o.name !== 'string' || !o.name.trim() || !okId(o.id)) return null;
@@ -1685,7 +1712,6 @@ function arcUpdate(fns) {
   for (let i = 0; i < touched.length; i += 6) { const b = fb.writeBatch(fs); writeChunks(b, touched.slice(i, i + 6)); ps.push(b.commit().catch(fail)); }
   return Promise.all(ps);
 }
-const pcId = p => 'pc' + String(p).replace(/[^\w-]/g, '').slice(0, 60);
 const mergeNotes = (t, ns) => { const have = new Set(notesOf(t).map(n => n.id)); return [...notesOf(t), ...ns.filter(n => !have.has(n.id))].sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-300); };
 
 async function tdApply(P, opt) {
@@ -1887,10 +1913,10 @@ tdd.addEventListener('close', () => { if (!TD.busy) { TD.tok = ''; TD.data = TD.
 $('#tdBtn').onclick = tdOpen;
 
 /* ---------- Wischen auf dem Handy ---------- */
-// Nach rechts: erledigen. Nach links: Datum ändern. Der Inhalt folgt dem Finger und federt zurück.
+// Was beim Wischen passiert, stellst du in den Einstellungen ein (Standard: rechts erledigen, links Datum). Der Inhalt folgt dem Finger und federt zurück.
 const SWT = 80; let sw = null, swipedAt = 0, swRaf = 0;
 const listEl = $('#list');
-const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw; s.li.style.setProperty('--sx', s.dx + 'px'); s.li.dataset.sw = s.dx > 0 ? 'r' : 'l'; const arm = Math.abs(s.dx) > SWT; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
+const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw, dir = s.dx > 0 ? 'r' : 'l', a = swAct(dir); s.li.style.setProperty('--sx', s.dx + 'px'); if (s.li.dataset.sw !== dir) { s.li.dataset.sw = dir; s.li.dataset.swl = a === 'none' ? '' : SWA[a][0]; s.li.style.setProperty('--sw-c', SWA[a][1]); } const arm = a !== 'none' && Math.abs(s.dx) > SWT; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
 listEl.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' || !e.isPrimary || S.sel || document.body.dataset.lay === 'board') return;
   const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],.fold') || li.classList.contains('swback')) return;
@@ -1913,21 +1939,21 @@ listEl.addEventListener('pointermove', e => {
 function swRelease(li, to, done) {
   li.classList.add('swback'); li.classList.remove('arm');
   requestAnimationFrame(() => li.style.setProperty('--sx', to + 'px'));
-  let fin = false; const end = () => { if (fin) return; fin = true; li.classList.remove('swiping', 'swback'); li.style.removeProperty('--sx'); delete li.dataset.sw; done?.(); };
+  let fin = false; const end = () => { if (fin) return; fin = true; li.classList.remove('swiping', 'swback'); li.style.removeProperty('--sx'); li.style.removeProperty('--sw-c'); delete li.dataset.sw; delete li.dataset.swl; done?.(); };
   li.addEventListener('transitionend', e => { if (e.propertyName === 'transform') end(); }, { once: true });
   setTimeout(end, reduce ? 0 : 480);
 }
 const swEnd = e => {
   if (!sw || e.pointerId !== sw.pid) return; const s = sw; sw = null; cancelAnimationFrame(swRaf); swRaf = 0; if (!s.on) return;
   swipedAt = Date.now();
-  const go = e.type === 'pointerup' && Math.abs(s.dx) > SWT;
-  if (go && s.dx > 0) {
+  const a = swAct(s.dx > 0 ? 'r' : 'l'), go = e.type === 'pointerup' && Math.abs(s.dx) > SWT && a !== 'none';
+  if (go && a === 'done') {
     // Inhalt ganz nach rechts schieben und die Zeile dann ausblenden, ohne Zurückspringen
-    const li = s.li; li.classList.add('swback', 'swdone'); li.classList.remove('arm'); requestAnimationFrame(() => li.style.setProperty('--sx', li.offsetWidth + 'px'));
+    const li = s.li; li.classList.add('swback', 'swdone'); li.classList.remove('arm'); requestAnimationFrame(() => li.style.setProperty('--sx', (s.dx > 0 ? 1 : -1) * li.offsetWidth + 'px'));
     setTimeout(() => { toggle(s.id); setTimeout(() => { if (li.isConnected && !li.classList.contains('closing')) swRelease(li, 0); }, 420); }, reduce ? 0 : 200);
     return;
   }
-  swRelease(s.li, 0); if (go) openDs(s.id);
+  swRelease(s.li, 0); if (go) swDo(a, s.id, s.li);
 };
 listEl.addEventListener('pointerup', swEnd);
 listEl.addEventListener('pointercancel', swEnd);
@@ -2227,6 +2253,8 @@ function moreMenu(btn) {
   menu(btn, [
     p && { l: 'Projekt bearbeiten', ic: I.edit, fn: () => openProj(p.id) },
     p && { l: 'Abschnitt hinzufügen', ic: I.sec, fn: () => openSec(p.id, null) },
+    (p || v.k === 'inbox') && { l: 'Kommentare' + (notesOf(S.tasks.get(pcId(p ? p.id : 'inbox'))).length ? ' · ' + notesOf(S.tasks.get(pcId(p ? p.id : 'inbox'))).length : ''), ic: I.note, fn: () => openPc(p ? p.id : 'inbox') },
+    (p || v.k === 'inbox') && { l: 'Aktivität', ic: I.pulse, fn: () => go({ k: 'act', id: p ? p.id : 'inbox' }) },
     f && { l: 'Filter bearbeiten', ic: I.edit, fn: () => openFilter(f.id) },
     fk && { l: isFav(fk, v.id) ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen', ic: I.star, fn: () => togFav(fk, v.id) },
     fk && { sep: 1 },
@@ -2478,6 +2506,145 @@ $('#fdDel').onclick = async () => {
   const before = copy(f); remove('views', f.id); if (S.view.k === 'filter' && S.view.id === f.id) go({ k: sheetMode() ? 'fl' : 'today' });
   toast('Filter gelöscht', { label: 'Rückgängig', fn: () => put('views', before) });
 };
+
+/* ---------- Statistik, Aktivität, Projektkommentare, Wischgesten ---------- */
+const everyT = () => [...all(), ...arcOnly()];
+const GOAL = { d: [5, 1, 50], w: [25, 1, 300] };
+const goalOf = k => { const v = LS.get('goal.' + k, GOAL[k][0]); return Number.isInteger(v) && v >= GOAL[k][1] && v <= GOAL[k][2] ? v : GOAL[k][0]; };
+const isoWeek = s => { const d = pd(s); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7); };
+// Erledigungen je Tag, Serie und längste Serie (Tage mit erreichtem Tagesziel)
+function statData() {
+  const per = new Map(); let total = 0;
+  for (const t of everyT()) for (const ms of doneTimes(t)) { const k = ymd(new Date(ms)); per.set(k, (per.get(k) || 0) + 1); total++; }
+  const t0 = today(), gd = goalOf('d'), gw = goalOf('w'), n = d => per.get(d) || 0;
+  let cur = 0; for (let d = n(t0) >= gd ? t0 : addD(t0, -1); n(d) >= gd; d = addD(d, -1)) cur++;
+  let best = 0, run = 0; const first = [...per.keys()].filter(k => k <= t0).sort()[0];
+  if (first) for (let d = first; d <= t0; d = addD(d, 1)) { run = n(d) >= gd ? run + 1 : 0; if (run > best) best = run; }
+  const wk = w => { let c = 0; for (let i = 0; i < 7; i++) c += n(addD(w, i)); return c; };
+  return { total, n, gd, gw, cur, best, wk };
+}
+const niceTop = m => { for (const x of [2, 4, 6, 10, 20, 30, 40, 50, 60, 80, 100, 150, 200, 300, 400, 500, 1000]) if (m <= x) return x; return Math.ceil(m / 1000) * 1000; };
+// Säulen: höchstens 24 px breit, oben gerundet, Ziel als gestrichelte Linie mit Namen und Zahl
+function colChart(rows, goal, name) {
+  const top = niceTop(Math.max(goal, ...rows.map(r => r.n)) * 1.1), pc = v => (v / top * 100).toFixed(2) + '%';
+  const ticks = [0, top / 2, top], big = Math.max(...rows.map(r => r.n)), bi = big > 0 ? rows.findIndex(r => r.n === big) : -1;
+  return `<div class="cc"><div class="ccy" aria-hidden="true">${ticks.map(v => `<span style="bottom:${pc(v)}">${v}</span>`).join('')}</div>`
+    + `<div class="ccp">${ticks.map(v => `<i class="ccg" style="bottom:${pc(v)}"></i>`).join('')}`
+    + `<div class="ccb" role="group" aria-label="${esc(name)}">${rows.map((r, i) => `<button type="button" class="ccc${r.cur ? ' cur' : ''}" data-tip="${esc(r.full + ': ' + r.n + ' erledigt')}" aria-label="${esc(r.full + ': ' + r.n + ' erledigt')}">${r.n ? `<i style="height:${pc(r.n)}">${r.cur || i === bi ? `<em>${r.n}</em>` : ''}</i>` : ''}</button>`).join('')}</div>`
+    + `<div class="ccref" style="bottom:${pc(goal)}" aria-hidden="true"><b>Ziel ${goal}</b></div></div>`
+    + `<div class="ccx" aria-hidden="true">${rows.map(r => `<span${r.cur ? ' class="cur"' : ''}>${esc(r.lab)}</span>`).join('')}</div></div>`;
+}
+const ccTable = (rows, h) => `<details class="cct"><summary>Als Tabelle</summary><table><thead><tr><th>${h}</th><th>Erledigt</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.full)}</td><td>${r.n}</td></tr>`).join('')}</tbody></table></details>`;
+const tile = (label, value, sub, meter) => `<div class="stt"><span class="stl">${label}</span><b class="stv">${value}</b>${meter != null ? `<span class="stm" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${meter}" aria-label="${esc(label)}: ${meter} Prozent vom Ziel"><i style="width:${meter}%"></i></span>` : ''}<span class="sts">${sub}</span></div>`;
+function statsView() {
+  loadArchive(); const d = statData(), t0 = today(), w0 = wkStart(t0), busy = !!ARC.loading || !ARC.idxReady;
+  const nt = d.n(t0), nw = d.wk(w0), pct = (a, b) => Math.min(100, Math.round(a / b * 100)), tg = n => n === 1 ? '1 Tag' : n + ' Tage';
+  const days = []; for (let i = 13; i >= 0; i--) { const k = addD(t0, -i), x = pd(k); days.push({ lab: WD[x.getDay()].slice(0, 2), full: (i === 0 ? 'Heute' : i === 1 ? 'Gestern' : WD[x.getDay()]) + ', ' + x.getDate() + '. ' + MONL[x.getMonth()], n: d.n(k), cur: !i }); }
+  const wks = []; for (let i = 11; i >= 0; i--) { const w = addD(w0, -7 * i); wks.push({ lab: String(isoWeek(w)), full: 'KW ' + isoWeek(w) + ' (' + short(w) + ' bis ' + short(addD(w, 6)) + ')', n: d.wk(w), cur: !i }); }
+  const step = (k, l) => `<li class="strow"><span>${l}</span><span class="stp"><button type="button" class="rnd" data-act="goal" data-k="${k}" data-n="-1" aria-label="${l} verringern"${goalOf(k) <= GOAL[k][1] ? ' disabled' : ''}>−</button><b aria-live="polite">${goalOf(k)}</b><button type="button" class="rnd" data-act="goal" data-k="${k}" data-n="1" aria-label="${l} erhöhen"${goalOf(k) >= GOAL[k][2] ? ' disabled' : ''}>+</button></span></li>`;
+  return `<div class="stk">${tile('Heute erledigt', nt, nt >= d.gd ? 'Tagesziel erreicht' : 'Noch ' + (d.gd - nt) + ' bis zum Tagesziel von ' + d.gd, pct(nt, d.gd))}${tile('Diese Woche', nw, nw >= d.gw ? 'Wochenziel erreicht' : 'Noch ' + (d.gw - nw) + ' bis zum Wochenziel von ' + d.gw, pct(nw, d.gw))}${tile('Serie', tg(d.cur), 'Längste Serie: ' + tg(d.best))}${tile('Insgesamt', d.total.toLocaleString('de-DE'), 'erledigte Aufgaben' + (busy ? ' …' : ''))}</div>`
+    + `<section class="bsec"><div class="bsh"><span class="bsht">Letzte 14 Tage</span></div><div class="bcard stc">${colChart(days, d.gd, 'Erledigt pro Tag, letzte 14 Tage')}${ccTable(days, 'Tag')}</div></section>`
+    + `<section class="bsec"><div class="bsh"><span class="bsht">Letzte 12 Wochen</span></div><div class="bcard stc">${colChart(wks, d.gw, 'Erledigt pro Kalenderwoche, letzte 12 Wochen')}<p class="ccn">Kalenderwochen</p>${ccTable(wks, 'Woche')}</div></section>`
+    + `<section class="bsec"><div class="bsh"><span class="bsht">Ziele</span></div><div class="bcard"><ul class="blist">${step('d', 'Tagesziel')}${step('w', 'Wochenziel')}</ul><p class="bempty">Eine Serie zählt die Tage hintereinander, an denen du dein Tagesziel erreicht hast. Wiederkehrende Aufgaben zählen bei jedem Abhaken.</p></div></section>`;
+}
+// Ein Tooltip für alle Säulen; Werte stehen zusätzlich in der Tabelle
+const ctip = document.createElement('div'); ctip.className = 'ctip'; ctip.setAttribute('role', 'tooltip'); document.body.append(ctip);
+function tipShow(b) {
+  if (!b) { ctip.classList.remove('on'); return; }
+  ctip.textContent = b.dataset.tip; ctip.classList.add('on');
+  const r = b.getBoundingClientRect(), w = ctip.offsetWidth, h = ctip.offsetHeight, bar = b.querySelector('i')?.getBoundingClientRect(), y = (bar && bar.height ? bar.top : r.bottom) - h - 10;
+  ctip.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px'; ctip.style.top = Math.max(8, y) + 'px';
+}
+listEl.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest('.ccc'); if (b || ctip.classList.contains('on')) tipShow(b); });
+listEl.addEventListener('pointerleave', () => tipShow(null));
+listEl.addEventListener('focusin', e => { const b = e.target.closest('.ccc'); if (b && b.matches(':focus-visible')) tipShow(b); });
+listEl.addEventListener('focusout', () => tipShow(null));
+listEl.addEventListener('click', e => { const b = e.target.closest('.ccc'); tipShow(b && !(ctip.classList.contains('on') && ctip.textContent === b.dataset.tip) ? b : null); });
+$('#scroller').addEventListener('scroll', () => tipShow(null), { passive: true });
+
+// Aktivität: aus den Daten abgeleitet (hinzugefügt, erledigt, kommentiert)
+const ACTI = { add: I.plus, done: I.check, rec: I.rep, note: I.note, pnote: I.note };
+function actView(pid) {
+  loadArchive(); const busy = !!ARC.loading || !ARC.idxReady;
+  const inP = pid && pid !== 'inbox' ? subProjs(pid) : null, ok = t => !pid || (pid === 'inbox' ? isInbox(t) : inP.has(t.project));
+  const ev = [];
+  for (const t of everyT()) {
+    if (!ok(t)) continue; const pc = isPcT(t);
+    if (!pc && typeof t.created === 'number' && t.created > 1e12) ev.push({ at: t.created, k: 'add', t });
+    for (const ms of doneTimes(t)) ev.push({ at: ms, k: t.recur && !(t.done && ms === t.doneAt) ? 'rec' : 'done', t });
+    for (const n of notesOf(t)) if (typeof n.at === 'number') ev.push({ at: n.at, k: pc ? 'pnote' : 'note', t, n });
+  }
+  ev.sort((a, b) => b.at - a.at);
+  if (!ev.length) return busy ? '<p class="loading">Lade Verlauf …</p>' : empty('Noch keine Aktivität', 'Hier siehst du, was du hinzugefügt, erledigt und kommentiert hast.');
+  const snip = n => n.text ? '„' + esc(String(n.text).replace(/\s+/g, ' ').slice(0, 90)) + (String(n.text).length > 90 ? '…' : '') + '“' : esc(n.file?.name || 'Anhang');
+  const pn = t => isInbox(t) ? 'Eingang' : S.projects.get(t.project)?.name || '';
+  const by = new Map(); for (const x of ev.slice(0, S.doneLimit)) { const k = ymd(new Date(x.at)); if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+  let h = '';
+  for (const [k, xs] of by) {
+    const dd = diff(today(), k);
+    h += `<section class="grp"><h2>${dd === 0 ? 'Heute' : dd === -1 ? 'Gestern' : WD[pd(k).getDay()] + ' · ' + short(k)}</h2><ul class="actl">${xs.map(x => {
+      const ti = `<b>${esc(x.t.title)}</b>`, tm = new Date(x.at), when = pad(tm.getHours()) + ':' + pad(tm.getMinutes());
+      const tx = x.k === 'add' ? ti + ' hinzugefügt' : x.k === 'done' ? ti + ' erledigt' : x.k === 'rec' ? ti + ' erledigt (wiederkehrend)' : x.k === 'note' ? 'Kommentar zu ' + ti + ': ' + snip(x.n) : 'Projektkommentar: ' + snip(x.n);
+      return `<li data-id="${esc(x.t.id)}"><button class="nv" type="button" ${x.k === 'pnote' ? `data-act="pcopen" data-p="${esc(x.t.project)}"` : 'data-act="open"'}><i class="aic k-${x.k}">${ACTI[x.k]}</i><span class="atx"><span>${tx}</span><small>${when}${pn(x.t) ? ' · ' + esc(pn(x.t)) : ''}</small></span></button></li>`;
+    }).join('')}</ul></section>`;
+  }
+  if (ev.length > S.doneLimit) h += `<button class="btn more" type="button" data-act="more">Mehr anzeigen</button>`;
+  if (busy) h += '<p class="loading">Lade ältere Einträge …</p>';
+  return h;
+}
+
+// Projektkommentare im eigenen Fenster
+const pcd = $('#pcd'); let PC = null;
+function openPc(p) { if (p !== 'inbox' && !S.projects.has(p)) return; PC = p; pcFill(); if (!pcd.open) pcd.showModal(); requestAnimationFrame(() => $('#pcL').lastElementChild?.scrollIntoView({ block: 'nearest' })); }
+function pcFill() {
+  const name = PC === 'inbox' ? 'Eingang' : S.projects.get(PC)?.name; if (!name) { pcd.close(); return; }
+  $('#pcT').textContent = 'Kommentare · ' + name;
+  const t = S.tasks.get(pcId(PC)) || { id: pcId(PC), notes: [] }; fillNotes(t, $('#pcL'), $('#pcH'));
+  $('#pcE').hidden = notesOf(t).length > 0;
+}
+$('#pcF').addEventListener('submit', e => {
+  e.preventDefault(); const inp = $('#pcIn'), text = inp.value.trim().slice(0, 15000); if (!text || !PC) return;
+  const n = { id: 'n' + uid(), text, at: Date.now() }, h = S.tasks.get(pcId(PC)); inp.value = '';
+  put('tasks', h ? { ...h, notes: [...notesOf(h), n] } : newTask({ id: pcId(PC), title: 'Projektkommentare', project: PC, order: 1500000000000, notes: [n] }));
+  pcFill(); requestAnimationFrame(() => $('#pcL').lastElementChild?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }));
+});
+$('#pcIn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#pcF').requestSubmit(); } });
+$('#pcL').addEventListener('click', e => { const h = S.tasks.get(pcId(PC)); if (h) notesClick(e, h); });
+$('#pcX').onclick = () => pcd.close();
+pcd.addEventListener('click', e => { if (e.target === pcd) pcd.close(); });
+pcd.addEventListener('close', () => { PC = null; });
+
+// Wischgesten: was nach rechts und nach links passiert (auf diesem Gerät)
+const SWA = { done: ['Erledigen', 'var(--ok)'], date: ['Datum ändern', 'var(--p3)'], rem: ['Erinnerung', '#8e6cef'], prio: ['Priorität', 'var(--p2)'], move: ['Verschieben', '#1b9aa0'], del: ['Löschen', 'var(--late)'], none: ['Nichts', 'var(--mute)'] };
+const swAct = dir => { const a = LS.get('sw.' + dir, dir === 'r' ? 'done' : 'date'); return SWA[a] ? a : dir === 'r' ? 'done' : 'date'; };
+const swSel = (dir, l) => `<li class="strow"><span>${l}</span><select data-swdir="${dir}" aria-label="${l}">${Object.entries(SWA).map(([k, [n]]) => `<option value="${k}"${swAct(dir) === k ? ' selected' : ''}>${n}</option>`).join('')}</select></li>`;
+function moveTask(id, v) {
+  const [pr, s0] = String(v).split('|'), t = S.tasks.get(id); if (!t || (pr !== 'inbox' && !S.projects.has(pr))) return;
+  const ks = descOf(id), before = [t, ...ks].map(copy), sc = s0 || null;
+  put('tasks', { ...t, project: pr, section: sc, parent: null }); for (const k of ks) put('tasks', { ...k, project: pr, section: sc });
+  toast('Verschoben nach „' + (pr === 'inbox' ? 'Eingang' : S.projects.get(pr).name) + '“', undoOf(before));
+}
+function remMenu(li, t) {
+  const now = new Date(), tom = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), at = (d, hh) => ymd(d) + 'T' + pad(hh) + ':00';
+  const inMin = n => { const d = new Date(Date.now() + n * 6e4); return ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const add = (v, l) => { const c = S.tasks.get(t.id); if (!c || !AT_RE.test(v)) return; const rs = remsOf(c); if (rs.some(r => r.at === v)) return; const b = copy(c); put('tasks', { ...c, rem: [...rs, { id: 'r' + uid(), at: v }].slice(-10) }); toast('Erinnerung ' + l, undoOf([b])); remHint(); };
+  menu(li, [
+    { l: 'In 1 Stunde', ic: I.bell, fn: () => add(inMin(60), 'in 1 Stunde') },
+    { l: 'In 3 Stunden', ic: I.bell, fn: () => add(inMin(180), 'in 3 Stunden') },
+    now.getHours() < 18 && { l: 'Heute um 18 Uhr', ic: I.bell, fn: () => add(at(now, 18), 'heute um 18 Uhr') },
+    { l: 'Morgen um 9 Uhr', ic: I.bell, fn: () => add(at(tom, 9), 'morgen um 9 Uhr') },
+    { sep: 1 },
+    { l: 'Mehr Optionen …', ic: I.clock, fn: () => openDetail(t.id) }
+  ], { label: 'Erinnerung', title: 'Erinnerung für „' + String(t.title).slice(0, 40) + '“' });
+}
+function swDo(a, id, li) {
+  const t = S.tasks.get(id); if (!t || t.done) return;
+  if (a === 'date') openDs(id);
+  else if (a === 'rem') remMenu(li, t);
+  else if (a === 'prio') menu(li, [1, 2, 3, 4].map(p => ({ l: 'Priorität ' + p, ic: flagIc(p), sel: prioOf(t) === p, fn: () => { const c = S.tasks.get(id); if (!c) return; const b = copy(c); put('tasks', { ...c, prio: p }); toast('Priorität ' + p, undoOf([b])); } })), { label: 'Priorität' });
+  else if (a === 'move') { mnHeld = null; ppkOpen(li, t, v => moveTask(id, v)); }
+  else if (a === 'del') delTask(id);
+}
 
 /* ---------- Board und Kalender ---------- */
 // Board: Spalten aus Abschnitten oder Gruppen. Kalender: Monatsraster, am Handy mit Punkten und Tagesliste darunter.

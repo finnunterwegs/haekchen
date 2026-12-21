@@ -56,6 +56,8 @@
    <button type="button" id="bkBtn">Daten sichern &amp; importieren</button>
    <button type="button" id="rmBtn">Erinnerungen</button>
    <button type="button" id="shrBtn">Aus anderen Apps hinzufügen</button>
+   <button type="button" id="stBtn">Statistik</button>
+   <button type="button" id="setBtn">Einstellungen</button>
    <button type="button" id="outBtn">Abmelden</button>
    <span class="who" id="who"></span>
    <span class="keys">Tasten: Q neue Aufgabe · / suchen · H heute · E Eingang · D demnächst</span>
@@ -211,6 +213,15 @@
  </form>
 </dialog>
 
+<dialog id="pcd" aria-labelledby="pcT">
+ <div class="pad">
+  <div class="pch"><h3 id="pcT">Kommentare</h3><button type="button" class="rnd" id="pcX" aria-label="Schließen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="subh" id="pcH">Kommentare</div>
+  <ul id="pcL" class="pcl"></ul>
+  <p id="pcE" class="bempty">Noch keine Kommentare zu diesem Projekt. Hier passen Notizen, Links oder Absprachen hin, die nicht zu einer einzelnen Aufgabe gehören.</p>
+  <form id="pcF" autocomplete="off"><textarea id="pcIn" class="in" rows="2" placeholder="Kommentar zum Projekt" aria-label="Kommentar zum Projekt"></textarea><div class="nrow"><button class="btn pri" type="submit">Kommentieren</button></div></form>
+ </div>
+</dialog>
 <dialog id="fdlg" aria-labelledby="fdT">
  <form id="fdf" class="pad" autocomplete="off">
   <h3 id="fdT">Neuer Filter</h3>
