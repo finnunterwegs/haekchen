@@ -531,13 +531,14 @@ const empty = (h, p) => `<div class="empty">${ART}<h3>${h}</h3><p>${p}</p></div>
 const dayHead = d => { const x = pd(d), n = diff(today(), d), s = x.getDate() + '. ' + MON[x.getMonth()]; return n === 0 ? 'Heute · ' + WDS[x.getDay()] + ', ' + s : n === 1 ? 'Morgen · ' + WDS[x.getDay()] + ', ' + s : WD[x.getDay()] + ' · ' + s + (x.getFullYear() !== new Date().getFullYear() ? ' ' + x.getFullYear() : ''); };
 /* ---------- Anzeige: Sortieren, Gruppieren, Filtern je Ansicht ---------- */
 // Wird je Ansicht im Gerät gespeichert (vo.<Ansicht>). „Standard“ heißt: so wie die Ansicht von sich aus sortiert.
-const VO_DEF = { done: false, group: 'auto', sort: 'auto', dir: 'asc', fDate: 'all', fDl: 'all', fPrio: 0, fLab: '' };
+const VO_DEF = { layout: 'list', done: false, group: 'auto', sort: 'auto', dir: 'asc', fDate: 'all', fDl: 'all', fPrio: 0, fLab: '' };
 const VO_VIEWS = ['inbox', 'proj', 'today', 'upcoming', 'label'];
 const voKey = (v = S.view) => v.k === 'proj' ? 'p:' + v.id : v.k === 'label' ? 'l:' + v.id : v.k;
 const voOk = (v = S.view) => VO_VIEWS.includes(v.k) && (v.k !== 'proj' || S.projects.has(v.id));
 function voOpts(v = S.view) {
   const k = v.k, list = k === 'inbox' || k === 'proj';
   return {
+    layout: [['list', 'Liste'], ['board', 'Board'], ['cal', 'Kalender']],
     group: k === 'upcoming' ? null : [['auto', k === 'proj' ? 'Abschnitte' : k === 'today' ? 'Standard' : 'Keine'], ...(k === 'proj' || k === 'today' ? [['none', 'Keine']] : []), ['date', 'Datum'], ['prio', 'Priorität'], ...(k === 'label' ? [] : [['label', 'Label']]), ...(list ? [] : [['proj', 'Projekt']])],
     sort: [['auto', list ? 'Manuell' : 'Standard'], ['due', 'Datum'], ['prio', 'Priorität'], ['name', 'Name'], ['added', 'Hinzugefügt am']],
     fDate: k === 'today' || k === 'upcoming' ? null : [['all', 'Alle'], ['tod', 'Heute und überfällig'], ['week', 'Nächste 7 Tage'], ['late', 'Überfällig'], ['has', 'Mit Datum'], ['none', 'Ohne Datum']],
@@ -549,7 +550,7 @@ function vo(v = S.view) {
   const k = voKey(v), s = LS.get('vo.' + k, null), o = { ...VO_DEF, ...(s && typeof s === 'object' ? s : {}) };
   if (!s) { const old = LS.get('sort.' + k, null); if (['due', 'prio', 'name'].includes(old)) o.sort = old; }
   const op = voOpts(v), has = (a, x) => !a || a.some(y => y[0] === x);
-  if (!has(op.group, o.group)) o.group = 'auto'; if (!has(op.sort, o.sort)) o.sort = 'auto';
+  if (!has(op.layout, o.layout)) o.layout = 'list'; if (!has(op.group, o.group)) o.group = 'auto'; if (!has(op.sort, o.sort)) o.sort = 'auto';
   if (!op.fDate || !has(op.fDate, o.fDate)) o.fDate = 'all'; if (!has(op.fDl, o.fDl)) o.fDl = 'all'; if (!has(op.fPrio, +o.fPrio)) o.fPrio = 0;
   o.fPrio = +o.fPrio; o.done = !!o.done; o.dir = o.dir === 'desc' ? 'desc' : 'asc'; if (typeof o.fLab !== 'string') o.fLab = '';
   return o;
@@ -660,8 +661,9 @@ function renderMain() {
     }
   } else if (v.k === 'upcoming') {
     title = 'Demnächst'; const o = vo(); tk = 'upcoming' + voSig(o);
-    tools = voTools(o, `<button type="button" class="rnd upcal" data-act="upmon" aria-label="Monat zeigen">${sv('<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3M16 3v3"/><circle cx="8.5" cy="11" r=".9" fill="currentColor"/><circle cx="12" cy="11" r=".9" fill="currentColor"/><circle cx="15.5" cy="11" r=".9" fill="currentColor"/><circle cx="8.5" cy="15" r=".9" fill="currentColor"/><circle cx="12" cy="15" r=".9" fill="currentColor"/>')}</button>`);
+    tools = voTools(o, o.layout !== 'list' ? '' : `<button type="button" class="rnd upcal" data-act="upmon" aria-label="Monat zeigen">${sv('<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3M16 3v3"/><circle cx="8.5" cy="11" r=".9" fill="currentColor"/><circle cx="12" cy="11" r=".9" fill="currentColor"/><circle cx="15.5" cy="11" r=".9" fill="currentColor"/><circle cx="8.5" cy="15" r=".9" fill="currentColor"/><circle cx="12" cy="15" r=".9" fill="currentColor"/>')}</button>`);
     if (!S.upSel || S.upSel < t0) S.upSel = t0;
+    if (o.layout === 'list') {
     const ts = voFilter(opn().filter(t => isDate(t.due)), o).sort(voSort(o, byDue)), late = ts.filter(t => t.due < t0);
     const by = new Map(); for (const t of ts) if (t.due >= t0) { if (!by.has(t.due)) by.set(t.due, []); by.get(t.due).push(t); }
     if (o.done) for (const t of all()) if (t.done && isDate(t.due) && t.due >= t0) { if (!by.has(t.due)) by.set(t.due, []); by.get(t.due).push(t); }
@@ -672,6 +674,7 @@ function renderMain() {
     for (let d = t0; d <= end; d = addD(d, 1)) days.add(d);
     for (const k of by.keys()) days.add(k);
     const ds0 = voSort(o, byPrio); for (const d of [...days].sort()) h += upDay(d, (by.get(d) || []).sort((a, b) => a.done - b.done || ds0(a, b)));
+    }
   } else if (v.k === 'label') {
     const o = vo(), base = { labels: [v.id] }, all0 = opn().filter(t => labelsOf(t).includes(v.id)), ts = voFilter(all0, o).sort(voSort(o, byDue));
     title = v.id; sub = 'Label'; tk = 'label:' + v.id + voSig(o); tools = voTools(o);
@@ -720,7 +723,10 @@ function renderMain() {
       if (ds.length > S.doneLimit) h += `<button class="btn more" type="button" data-act="more">Mehr anzeigen</button>`;
     }
   }
-  document.body.dataset.v = v.k;
+  // Board oder Kalender statt Liste
+  const lay = voOk(v) ? vo(v).layout : 'list';
+  if (lay !== 'list') { S.rows = []; h = layoutView(v, vo(v)); }
+  document.body.dataset.v = v.k; document.body.dataset.lay = lay;
   $('#title').textContent = title; $('#sub').textContent = sub; setTools(tk, tools); L.innerHTML = h;
   if (v.k === 'upcoming') upVars();
   if (S.sel) selBar();
@@ -852,6 +858,7 @@ function go(v, o = {}) {
   if (v.k === 'upcoming' && S.view?.k !== 'upcoming') { S.upSel = today(); S.upWeek = null; S.upMonth = false; }
   if (S.sel) { S.sel = null; document.body.classList.remove('selecting'); selbar.hidden = true; }
   if (vod.open) voHide();
+  if (v.k !== S.view?.k || v.id !== S.view?.id) { S.calMon = null; S.calSel = null; }
   S.view = v; if (v.k !== 'search') { $('#q').value = ''; S.prev = null; }
   const h = hashOf(v); if (h && !o.fromHash && location.hash !== '#' + h) history.replaceState(null, '', '#' + h);
   document.body.classList.remove('nav'); S.doneLimit = 100; renderLists(); $('#scroller').scrollTop = 0;
@@ -924,6 +931,10 @@ $('#list').addEventListener('click', e => {
   if (act === 'newproj') { openProj(null); return; }
   if (act === 'smenu') { openSec(S.view.id, a.dataset.sid); return; }
   if (act === 'voreset') { voReset(); return; }
+  if (act === 'calday') { if (Date.now() - upSwAt > 350) calPick(a.dataset.cd); return; }
+  if (act === 'calopen') { if (Date.now() - cgAt > 250 && S.tasks.has(a.dataset.tid)) openDetail(a.dataset.tid); return; }
+  if (act === 'calprev' || act === 'calnext') { calShift(act === 'calnext' ? 1 : -1); return; }
+  if (act === 'caltoday') { S.calMon = today().slice(0, 7); S.calSel = today(); renderMain(); return; }
   if (act === 'addsec') { openSec(S.view.id, null); return; }
   if (act === 'bk') { $('#bkBtn').click(); return; }
   if (act === 'td') { tdOpen(); return; }
@@ -1816,7 +1827,7 @@ const SWT = 80; let sw = null, swipedAt = 0, swRaf = 0;
 const listEl = $('#list');
 const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw; s.li.style.setProperty('--sx', s.dx + 'px'); s.li.dataset.sw = s.dx > 0 ? 'r' : 'l'; const arm = Math.abs(s.dx) > SWT; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
 listEl.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse' || !e.isPrimary || S.sel) return;
+  if (e.pointerType === 'mouse' || !e.isPrimary || S.sel || document.body.dataset.lay === 'board') return;
   const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],.fold') || li.classList.contains('swback')) return;
   sw = { li, id: li.dataset.id, x: e.clientX, y: e.clientY, dx: 0, on: false, pid: e.pointerId };
 });
@@ -2177,8 +2188,9 @@ function voFill() {
   if (o.fLab && !lab.some(x => x[0] === o.fLab)) lab.push([o.fLab, o.fLab]);
   const p = v.k === 'proj' ? S.projects.get(v.id) : null;
   $('#voT').textContent = p ? p.name : v.k === 'label' ? v.id : { inbox: 'Eingang', today: 'Heute', upcoming: 'Demnächst' }[v.k] || '';
-  $('#voBody').innerHTML = `<label class="dsr vor"><span class="voic">${ic('done')}</span><span>Erledigte Aufgaben</span><input type="checkbox" class="tgl" data-vo="done"${o.done ? ' checked' : ''}></label>`
-    + `<h4 class="voh">Sortieren</h4>${row('group', 'Gruppierung', op.group)}${row('sort', 'Sortierung', op.sort)}${o.sort !== 'auto' ? row('dir', 'Richtung', [['asc', 'Aufsteigend'], ['desc', 'Absteigend']]) : ''}`
+  $('#voBody').innerHTML = `<div class="vlay" role="radiogroup" aria-label="Layout">${op.layout.map(([k, l]) => `<label class="vlt${o.layout === k ? ' on' : ''}"><input type="radio" name="vlay" data-vo="layout" value="${k}"${o.layout === k ? ' checked' : ''}>${LAYI[k]}<span>${l}</span></label>`).join('')}</div>`
+    + `<label class="dsr vor"><span class="voic">${ic('done')}</span><span>Erledigte Aufgaben</span><input type="checkbox" class="tgl" data-vo="done"${o.done ? ' checked' : ''}></label>`
+    + `<h4 class="voh">Sortieren</h4>${row('group', 'Gruppierung', o.layout === 'cal' ? null : op.group)}${row('sort', 'Sortierung', op.sort)}${o.sort !== 'auto' ? row('dir', 'Richtung', [['asc', 'Aufsteigend'], ['desc', 'Absteigend']]) : ''}`
     + `<h4 class="voh">Filtern</h4>${row('fDate', 'Datum', op.fDate)}${row('fDl', 'Frist', op.fDl)}${row('fPrio', 'Priorität', op.fPrio)}${row('fLab', 'Label', lab)}`
     + `<div class="vof">${voDiff(o) ? '<button type="button" class="lnk" data-act="voreset">Alles zurücksetzen</button>' : ''}</div>`;
 }
@@ -2287,6 +2299,123 @@ document.addEventListener('keydown', e => {
   else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && !e.target.closest('input,textarea,[contenteditable]')) { e.preventDefault(); for (const id of selVis()) S.sel.add(id); selPaint(); selBar(); }
 });
 
+/* ---------- Board und Kalender ---------- */
+// Board: Spalten aus Abschnitten oder Gruppen. Kalender: Monatsraster, am Handy mit Punkten und Tagesliste darunter.
+const LAYI = {
+  list: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20"/><circle cx="4.5" cy="6.5" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="17.5" r="1" fill="currentColor"/></svg>',
+  board: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="16" y="4" width="5" height="13.5" rx="1.5"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 3v3M16 3v3M9 9.5v11M15 9.5v11M3.5 15h17"/></svg>'
+};
+function boardHtml(cols, ro, base, extra = '') {
+  return `<div class="board" id="board">${cols.map(c => {
+    S.rows.push(...c.ts);
+    return `<section class="grp bcol${c.cls ? ' ' + c.cls : ''}" data-g="${esc(c.k)}"${c.sec != null ? ` data-sec="${esc(c.sec)}"` : ''}${c.set ? ` data-set="${esc(JSON.stringify(c.set))}"` : ''}><h2><span class="bct">${esc(c.title)}</span> <b>${c.ts.length || ''}</b>${c.tail || ''}</h2><ul>${c.ts.map(t => row(t, c.ro || ro)).join('')}</ul>${c.add ? addLine({ ...base, ...c.add }) : ''}</section>`;
+  }).join('')}${extra}</div>`;
+}
+function layoutView(v, o) {
+  const t0 = today(), p = v.k === 'proj' ? S.projects.get(v.id) : null, top = v.k === 'inbox' || v.k === 'proj';
+  const base = p ? { project: p.id } : v.k === 'label' ? { labels: [v.id] } : {};
+  const scope = v.k === 'today' ? t => isDate(t.due) && t.due <= t0 : v.k === 'upcoming' ? t => isDate(t.due) : v.k === 'label' ? t => labelsOf(t).includes(v.id) : p ? t => t.project === p.id : t => isInbox(t);
+  if (o.layout === 'cal') {
+    const ts = voFilter(all().filter(t => scope(t) && (!t.done || (o.done && isDate(t.due)))), { ...o, fDate: 'all' });
+    return calHtml(ts, base, { proj: v.k !== 'proj' ? 1 : 0, par: 1 });
+  }
+  const ts = voFilter(opn().filter(t => scope(t) && (!top || !t.parent)), o), srt = voSort(o, top ? ord : v.k === 'today' ? byPrio : byDue), ro = { proj: top ? 0 : 1, par: top ? 0 : 1 };
+  const g = o.group === 'auto' ? (p ? 'sec' : v.k === 'today' ? 'today' : v.k === 'upcoming' ? 'days' : 'none') : o.group;
+  let cols = [], extra = '';
+  if (g === 'sec') {
+    const secs = secsOf(p), sids = new Set(secs.map(x => x.id)), loose = ts.filter(t => !sids.has(t.section));
+    if (loose.length || !secs.length) cols.push({ k: '', title: secs.length ? '(Ohne Abschnitt)' : p.name, ts: loose, sec: '', set: { section: null }, add: {} });
+    for (const sc of secs) cols.push({ k: sc.id, title: sc.name, ts: ts.filter(t => t.section === sc.id), sec: sc.id, set: { section: sc.id }, add: { section: sc.id }, tail: `<button class="smenu" type="button" data-act="smenu" data-sid="${esc(sc.id)}" aria-label="Abschnitt „${esc(sc.name)}“ bearbeiten" title="Abschnitt bearbeiten">${I.dots}</button>` });
+    extra = `<div class="bcol bnew"><button class="addsec" type="button" data-act="addsec">${I.sec}Abschnitt hinzufügen</button></div>`;
+  } else if (g === 'today' || g === 'days') {
+    const late = ts.filter(t => t.due < t0); if (late.length) cols.push({ k: 'late', title: 'Überfällig', ts: late, cls: 'late' });
+    for (let i = 0; i < (g === 'days' ? 14 : 1); i++) { const d = addD(t0, i); cols.push({ k: d, title: g === 'today' ? 'Heute' : dayHead(d), ts: ts.filter(t => t.due === d), set: { due: d }, add: { due: d }, ro: { ...ro, noDate: 1 } }); }
+  } else if (g === 'none') cols.push({ k: 'all', title: p ? p.name : v.k === 'label' ? v.id : v.k === 'today' ? 'Heute' : 'Eingang', ts, add: v.k === 'today' ? { due: t0 } : {} });
+  else cols = voGroups(ts, g, srt).map(x => ({ k: x.k, title: x.title, ts: x.ts, set: x.def && !x.def.labels ? x.def : null, add: x.def }));
+  for (const c of cols) c.ts.sort(srt);
+  if (o.done) {
+    const dsc = v.k === 'today' ? t => t.doneAt && ymd(new Date(t.doneAt)) === t0 : scope;
+    cols.push({ k: 'done', title: 'Erledigt', ts: voFilter(all().filter(t => t.done && dsc(t) && (!top || !t.parent)), { ...o, fDate: 'all' }).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 60), cls: 'donegrp' });
+  }
+  return boardHtml(cols, ro, base, extra);
+}
+
+// Monatsraster
+function calHtml(ts, base, ro) {
+  const t0 = today(); if (!S.calMon) S.calMon = t0.slice(0, 7); if (!S.calSel || S.calSel.slice(0, 7) !== S.calMon) S.calSel = S.calMon === t0.slice(0, 7) ? t0 : S.calMon + '-01';
+  const [y, m] = S.calMon.split('-').map(Number), first = S.calMon + '-01', last = ymd(new Date(y, m, 0)), start = wkStart(first), end = addD(wkStart(last), 6);
+  const by = new Map(); for (const t of ts) if (isDate(t.due)) { if (!by.has(t.due)) by.set(t.due, []); by.get(t.due).push(t); }
+  const srt = (a, b) => a.done - b.done || byPrio(a, b);
+  let cells = '';
+  for (let d = start; d <= end; d = addD(d, 1)) {
+    const xs = (by.get(d) || []).sort(srt), n = xs.filter(t => !t.done).length, out = d.slice(0, 7) !== S.calMon;
+    cells += `<div class="cd${d === t0 ? ' tod' : ''}${d === S.calSel ? ' sel' : ''}${out ? ' out' : ''}${d < t0 ? ' past' : ''}" data-act="calday" data-cd="${d}" role="gridcell" aria-selected="${d === S.calSel}">`
+      + `<button type="button" class="cdn" data-act="calday" data-cd="${d}" aria-label="${esc(longD(d))}${n ? ', ' + nAuf(n) : ''}">${pd(d).getDate()}</button>`
+      + `<div class="cdt">${xs.slice(0, 4).map(t => `<button type="button" class="cchip p${prioOf(t)}${t.done ? ' done' : ''}" data-act="calopen" data-tid="${esc(t.id)}" style="--pc:${esc(okColor(P(t.project).color))}" title="${esc(t.title)}">${t.time ? `<i>${esc(t.time)}</i>` : ''}${esc(String(t.title || 'Ohne Titel').replace(/[*_`~]/g, ''))}</button>`).join('')}${xs.length > 4 ? `<button type="button" class="cmore" data-act="calday" data-cd="${d}">+${xs.length - 4} weitere</button>` : ''}</div>`
+      + `<div class="cdots" aria-hidden="true">${xs.filter(t => !t.done).slice(0, 3).map(t => `<i class="p${prioOf(t)}"></i>`).join('')}</div></div>`;
+  }
+  const isNow = S.calMon === t0.slice(0, 7);
+  const head = `<div class="calh"><h2>${MONL[m - 1]} ${y}</h2><button type="button" class="lnk" data-act="caltoday"${isNow && S.calSel === t0 ? ' hidden' : ''}>Heute</button><span class="cnav"><button type="button" data-act="calprev" aria-label="Vorheriger Monat">${I.back}</button><button type="button" data-act="calnext" aria-label="Nächster Monat">${I.back}</button></span></div>`;
+  const wk = '<div class="calwk" aria-hidden="true">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => `<span>${x}</span>`).join('') + '</div>';
+  const sel = (by.get(S.calSel) || []).sort(srt); S.rows.push(...sel);
+  const day = `<section class="grp calday"><h2>${esc(dayHead(S.calSel))} <b>${sel.filter(t => !t.done).length || ''}</b></h2><ul>${sel.map(t => row(t, { ...ro, noDate: 1 })).join('')}</ul>${addLine({ ...base, due: S.calSel })}</section>`;
+  const nd = ts.filter(t => !isDate(t.due) && !t.done && !t.parent);
+  return `<div class="cal" id="cal"><div class="calbox">${head}${wk}<div class="calg" role="grid" aria-label="${MONL[m - 1]} ${y}">${cells}</div></div>${day}${nd.length ? grp('Ohne Datum', nd.sort(ord), ro, '', null, 'calnd') : ''}</div>`;
+}
+function calShift(n) { const [y, m] = S.calMon.split('-').map(Number), d = new Date(y, m - 1 + n, 1); S.calMon = ymd(d).slice(0, 7); S.calSel = null; renderMain(); }
+function calPick(d) {
+  if (!isDate(d)) return; const mon = d.slice(0, 7); S.calSel = d;
+  if (mon !== S.calMon) { S.calMon = mon; renderMain(); return; }
+  renderMain();
+  if (sheetMode()) $('.calday')?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+}
+// Am Handy wischt man über das Raster zum nächsten Monat
+let calSw = null;
+$('#list').addEventListener('pointerdown', e => { const g = e.target.closest('#cal .calg'); if (g && e.isPrimary && e.pointerType !== 'mouse') calSw = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+document.addEventListener('pointerup', e => {
+  const g = calSw; if (!g || e.pointerId !== g.id) return; calSw = null;
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) { upSwAt = Date.now(); calShift(dx < 0 ? 1 : -1); }
+});
+document.addEventListener('pointercancel', e => { if (calSw && e.pointerId === calSw.id) calSw = null; });
+
+// Termine im Kalender auf einen anderen Tag ziehen (Maus: ziehen, Finger: kurz halten)
+let cg = null, cgP = null, cgAt = 0;
+$('#list').addEventListener('pointerdown', e => {
+  if (!e.isPrimary || (e.pointerType === 'mouse' && e.button) || S.sel) return;
+  const c = e.target.closest('.cchip[data-tid]'); if (!c) return; const t = S.tasks.get(c.dataset.tid); if (!t || t.done) return;
+  cgP = { c, id: t.id, x: e.clientX, y: e.clientY, pid: e.pointerId, mouse: e.pointerType === 'mouse', timer: 0 };
+  if (!cgP.mouse) cgP.timer = setTimeout(() => { const p = cgP; cgP = null; if (p?.c.isConnected) cgStart(p); }, 380);
+});
+function cgStart(p) {
+  const r = p.c.getBoundingClientRect(), gh = p.c.cloneNode(true); gh.classList.add('cghost'); gh.style.cssText += `;left:${r.left}px;top:${r.top}px;width:${r.width}px`;
+  document.body.append(gh); p.c.classList.add('cgsrc'); document.body.classList.add('dragging');
+  cg = { ...p, gh, over: null }; try { navigator.vibrate?.(10); } catch {}
+}
+function cgMove(x, y) {
+  cg.gh.style.transform = `translate3d(${x - cg.x}px,${y - cg.y}px,0)`;
+  const el = document.elementFromPoint(x, y)?.closest('.cd[data-cd]');
+  if (el !== cg.over) { cg.over?.classList.remove('cgover'); cg.over = el; el?.classList.add('cgover'); }
+}
+function cgEnd(ok) {
+  const g = cg; cg = null; if (!g) return; g.gh.remove(); g.c.classList.remove('cgsrc'); g.over?.classList.remove('cgover'); document.body.classList.remove('dragging'); cgAt = Date.now();
+  const t = S.tasks.get(g.id), d = g.over?.dataset.cd; if (!ok || !t || !d || d === t.due) return;
+  const before = [copy(t)]; put('tasks', { ...t, due: d, recur: t.recur && (t.recur.u === 'm' || t.recur.u === 'y') ? { ...t.recur, day: pd(d).getDate() } : t.recur || null });
+  toast('Verschoben auf ' + dueLabel(d), undoOf(before));
+}
+document.addEventListener('pointermove', e => {
+  if (cg) { if (e.isPrimary) { e.preventDefault(); cgMove(e.clientX, e.clientY); } return; }
+  if (!cgP || e.pointerId !== cgP.pid) return;
+  const d = Math.hypot(e.clientX - cgP.x, e.clientY - cgP.y);
+  if (!cgP.mouse) { if (d > 8) { clearTimeout(cgP.timer); cgP = null; } return; }
+  if (d < 5) return; const p = cgP; cgP = null; cgStart(p); cgMove(e.clientX, e.clientY);
+});
+const cgUp = e => { if (cgP && e.pointerId === cgP.pid) { clearTimeout(cgP.timer); cgP = null; } if (cg) cgEnd(e.type === 'pointerup'); };
+document.addEventListener('pointerup', cgUp); document.addEventListener('pointercancel', cgUp);
+document.addEventListener('touchmove', e => { if (cg) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (cg || (cgP && !cgP.mouse)) e.preventDefault(); });
+
 /* ---------- Mehrere Zeilen einfügen ---------- */
 // Eine eingefügte Liste wird zu einzelnen Aufgaben. Einrückung macht Unteraufgaben.
 const BULLET = /^(?:[-*•–·]|\d{1,3}[.)]|\[[ xX]?\])\s+/;
@@ -2379,7 +2508,11 @@ $('#shrCopy').onclick = async () => { try { await navigator.clipboard.writeText(
 // Maus: einfach ziehen. Finger: kurz gedrückt halten, dann ziehen. Nach rechts ziehen macht eine Unteraufgabe.
 let dg = null, dgP = null, dgAt = 0, dgHint = false;
 const sortManual = () => { const o = vo(); return o.sort === 'auto' && o.group === 'auto'; };
-const dragView = () => !S.sel && (S.view.k === 'inbox' || (S.view.k === 'proj' && S.projects.has(S.view.id)));
+const listView = () => S.view.k === 'inbox' || (S.view.k === 'proj' && S.projects.has(S.view.id));
+// Im Board kann man Karten auch ohne manuelle Sortierung in eine andere Spalte ziehen (setzt Abschnitt, Datum, Priorität …)
+const boardCols = () => document.body.dataset.lay === 'board' && !!listEl.querySelector('.bcol[data-set]');
+const dragView = () => !S.sel && (listView() || boardCols());
+const canSort = () => listView() && sortManual();
 const tdepth = t => { let d = 0, x = t; while (x && x.parent && d < 9) { x = S.tasks.get(x.parent); if (!x) break; d++; } return d; };
 const liOf = id => listEl.querySelector(`li.task[data-id="${CSS.escape(id)}"]`);
 const DGSTEP = 40;
@@ -2390,7 +2523,8 @@ function dgStart(li, x, y) {
   ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px`;
   const line = document.createElement('div'); line.className = 'dline'; line.hidden = true;
   document.body.append(ghost, line);
-  dg = { id: t.id, sub: new Set([t.id, ...descOf(t.id).map(k => k.id)]), d0: tdepth(t), ghost, line, sx: x, sy: y, x, y, drop: null, raf: 0 };
+  const bd = listEl.querySelector('.board');
+  dg = { id: t.id, sub: new Set([t.id, ...descOf(t.id).map(k => k.id)]), d0: tdepth(t), ghost, line, sx: x, sy: y, x, y, drop: null, raf: 0, board: bd, col: bd && !canSort(), src: li.closest('.bcol') };
   document.body.classList.add('dragging'); try { getSelection().removeAllRanges(); } catch {}
   try { navigator.vibrate?.(10); } catch {}
   dgMark(); dgMove(x, y); dg.raf = requestAnimationFrame(dgLoop);
@@ -2411,7 +2545,7 @@ function dgSlots() {
 function dgPlan(slot) {
   const pT = slot.prev && S.tasks.get(slot.prev.dataset.id), nT = slot.next && S.tasks.get(slot.next.dataset.id);
   const min = nT ? tdepth(nT) : 0, max = pT ? Math.min(8, tdepth(pT) + 1) : 0;
-  const want = dg.d0 + Math.trunc((dg.x - dg.sx) / DGSTEP), D = Math.max(min, Math.min(max, want));
+  const want = dg.board ? 0 : dg.d0 + Math.trunc((dg.x - dg.sx) / DGSTEP), D = Math.max(min, Math.min(max, want));
   let parent = null, before = null, afterId = null;
   if (nT && D === min) { parent = nT.parent || null; before = nT.id; }
   else if (pT && D === tdepth(pT) + 1) parent = pT.id;
@@ -2421,7 +2555,16 @@ function dgPlan(slot) {
 function dgMove(x, y) {
   dg.x = x; dg.y = y; dg.ghost.style.transform = `translate3d(${x - dg.sx}px,${y - dg.sy}px,0)`;
   if (!liOf(dg.id)?.classList.contains('dgsrc')) dgMark();
-  let best = null, bd = Infinity; for (const s of dgSlots()) { const d = Math.abs(s.y - y); if (d < bd) { bd = d; best = s; } }
+  let slots = null;
+  if (dg.board) {
+    // Spalte unter dem Finger (oder die nächste)
+    let col = null, bx = Infinity;
+    for (const c of dg.board.querySelectorAll('.bcol:not(.bnew)')) { const r = c.getBoundingClientRect(), d = x < r.left ? r.left - x : x > r.right ? x - r.right : 0; if (d < bx) { bx = d; col = c; } }
+    for (const c of dg.board.querySelectorAll('.dgover')) if (c !== col) c.classList.remove('dgover');
+    if (dg.col) { const okc = col && col !== dg.src && col.dataset.set; col?.classList.toggle('dgover', !!okc); dg.drop = okc ? { col } : null; dg.line.hidden = true; return; }
+    col?.classList.add('dgover'); slots = dgSlots().filter(s => s.ul.parentElement === col);
+  }
+  let best = null, bd = Infinity; for (const s of slots || dgSlots()) { const d = Math.abs(s.y - y); if (d < bd) { bd = d; best = s; } }
   if (!best) { dg.drop = null; dg.line.hidden = true; return; }
   const plan = dgPlan(best), ind = (matchMedia('(max-width: 700px)').matches ? 22 : 32) * plan.D;
   dg.drop = plan; dg.line.hidden = false;
@@ -2432,13 +2575,27 @@ function dgLoop() {
   const sc = $('#scroller'), r = sc.getBoundingClientRect(), z = 64; let v = 0;
   if (dg.y < r.top + z) v = -Math.ceil((r.top + z - dg.y) / z * 14); else if (dg.y > r.bottom - z) v = Math.ceil((dg.y - (r.bottom - z)) / z * 14);
   if (v) { const b = sc.scrollTop; sc.scrollTop += v; if (sc.scrollTop !== b) dgMove(dg.x, dg.y); }
+  if (dg.board) {
+    const br = dg.board.getBoundingClientRect(); let h = 0;
+    if (dg.x < br.left + z) h = -Math.ceil((br.left + z - dg.x) / z * 14); else if (dg.x > br.right - z) h = Math.ceil((dg.x - (br.right - z)) / z * 14);
+    if (h) { const b = dg.board.scrollLeft; dg.board.scrollLeft += h; if (dg.board.scrollLeft !== b) dgMove(dg.x, dg.y); }
+  }
   dg.raf = requestAnimationFrame(dgLoop);
 }
 function dgEnd(ok) {
   const g = dg; dg = null; if (!g) return; cancelAnimationFrame(g.raf); g.ghost.remove(); g.line.remove();
   document.body.classList.remove('dragging'); dgAt = Date.now();
   for (const li of listEl.querySelectorAll('.dgsrc')) li.classList.remove('dgsrc');
-  if (ok && g.drop) dgApply(g.id, g.drop);
+  for (const c of listEl.querySelectorAll('.dgover')) c.classList.remove('dgover');
+  if (ok && g.drop?.col) dgCol(g.id, g.drop.col); else if (ok && g.drop) dgApply(g.id, g.drop);
+}
+function dgCol(id, col) {
+  const t = S.tasks.get(id); let set = null; try { set = JSON.parse(col.dataset.set); } catch {} if (!t || t.done || !set) return;
+  const before = [t, ...descOf(id)].map(copy), nt = { ...t, ...set }, out = [nt];
+  if ('due' in set) { if (!set.due) { nt.time = null; nt.recur = null; } else if (nt.recur && (nt.recur.u === 'm' || nt.recur.u === 'y')) nt.recur = { ...nt.recur, day: pd(set.due).getDate() }; }
+  if ('project' in set) nt.section = null;
+  if ('project' in set || 'section' in set) { nt.parent = null; for (const k of descOf(id)) out.push({ ...k, project: nt.project, section: nt.section }); }
+  putMany(out); toast('Verschoben nach „' + (col.querySelector('.bct')?.textContent || '') + '“', undoOf(before));
 }
 function dgApply(id, pl) {
   const t = S.tasks.get(id); if (!t || t.done) return;
@@ -2469,7 +2626,7 @@ listEl.addEventListener('pointerdown', e => {
   dgP = { li, x: e.clientX, y: e.clientY, pid: e.pointerId, mouse: e.pointerType === 'mouse', timer: 0 };
   if (!dgP.mouse) dgP.timer = setTimeout(() => {
     const p = dgP; dgP = null; if (!p || (sw && sw.on) || !p.li.isConnected) return;
-    if (!sortManual()) { if (!dgHint) { dgHint = true; toast('Zum Verschieben stell unter „Anzeige“ Sortierung und Gruppierung auf den Anfang zurück.'); } return; }
+    if (!canSort() && !boardCols()) { if (!dgHint) { dgHint = true; toast('Zum Verschieben stell unter „Anzeige“ Sortierung und Gruppierung auf den Anfang zurück.'); } return; }
     sw = null; dgStart(p.li, p.x, p.y);
   }, 420);
 });
@@ -2480,7 +2637,7 @@ document.addEventListener('pointermove', e => {
   if (!dgP.mouse) { if (d > 8) { clearTimeout(dgP.timer); dgP = null; } return; }
   if (d < 6) return;
   const p = dgP; dgP = null;
-  if (!sortManual()) { if (!dgHint && Math.abs(e.clientY - p.y) > 6) { dgHint = true; toast('Zum Verschieben stell unter „Anzeige“ Sortierung und Gruppierung auf den Anfang zurück.'); } return; }
+  if (!canSort() && !boardCols()) { if (!dgHint && Math.abs(e.clientY - p.y) > 6) { dgHint = true; toast('Zum Verschieben stell unter „Anzeige“ Sortierung und Gruppierung auf den Anfang zurück.'); } return; }
   dgStart(p.li, p.x, p.y); dgMove(e.clientX, e.clientY);
 });
 const dgUp = e => { if (dgP && e.pointerId === dgP.pid) { clearTimeout(dgP.timer); dgP = null; } if (dg) dgEnd(e.type === 'pointerup'); };
