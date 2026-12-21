@@ -606,3 +606,43 @@ body[data-v=upcoming] .grp.late{margin-top:14px}
  body[data-v=upcoming] .upcal{width:44px;height:44px}
  body[data-v=upcoming] .ustrip{margin-top:0}
 }
+
+/* Projekt-Symbole */
+.pic{display:inline-grid;place-items:center;flex:none;width:16px;height:16px}
+.pic svg{width:16px;height:16px}
+.pin{color:var(--mute)}
+.meta .pic{width:14px;height:14px;margin-right:2px}
+.nv>.pic{width:16px}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px;max-height:172px;overflow-y:auto;padding:3px;margin:0 -3px}
+.pics label{position:relative;display:grid;place-items:center;height:38px;border-radius:9px;cursor:pointer;color:var(--mute)}
+.pics label:hover{background:var(--hov);color:var(--ink)}
+.pics input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.pics label:has(input:checked){background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);box-shadow:inset 0 0 0 1.5px var(--c)}
+.pics label:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
+.pics svg{width:20px;height:20px}
+.pics .nodot{width:11px;height:11px;border-radius:50%;background:var(--c)}
+
+/* Projekt wählen: Knopf und Liste */
+.ppb{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--pc,#7a7d83) 22%,var(--line));background:color-mix(in srgb,var(--pc,#7a7d83) 9%,var(--bg));color:var(--ink);font-size:15px;text-align:left;cursor:pointer}
+.ppb:hover{background:color-mix(in srgb,var(--pc,#7a7d83) 15%,var(--bg))}
+.ppb[aria-expanded=true]{border-color:color-mix(in srgb,var(--pc,#7a7d83) 45%,var(--line))}
+.ppb>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ppb>span i{font-style:normal;color:var(--mute)}
+.ppb>svg{flex:none;color:var(--mute);transition:transform .15s}
+.ppb[aria-expanded=true]>svg{transform:rotate(180deg)}
+.ppk{position:fixed;inset:auto;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);box-shadow:0 14px 44px rgb(0 0 0/.18),0 2px 8px rgb(0 0 0/.06);overflow:hidden}
+.ppk:popover-open{display:flex;flex-direction:column;animation:ppkIn .14s ease-out}
+@keyframes ppkIn{from{opacity:0;transform:translateY(-4px) scale(.985)}}
+.ppk input{margin:8px;min-height:38px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:15px;background:var(--bg);color:var(--ink)}
+.ppk input:focus{outline:none;border-color:color-mix(in srgb,var(--acc) 55%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 14%,transparent)}
+.ppk ul{list-style:none;margin:0;padding:4px 0 6px;overflow-y:auto;overscroll-behavior:contain;max-height:var(--mh,360px);border-top:1px solid var(--line)}
+.ppk li{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 12px 0 calc(14px + var(--d,0) * 22px);cursor:pointer;font-size:15px;scroll-margin:4px}
+.ppk li>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ppk li small{color:var(--mute);font-size:13px;margin-left:8px}
+.ppk li.act{background:var(--hov)}
+.ppk li[aria-selected=true]{background:color-mix(in srgb,var(--acc) 8%,transparent);font-weight:500}
+.ppk li[aria-selected=true].act{background:color-mix(in srgb,var(--acc) 13%,transparent)}
+.ppk .sic{color:var(--mute)}
+.ppk .ok{display:grid;color:var(--acc);flex:none}
+.ppk .ok svg{width:18px;height:18px;stroke-width:2.4}
+.ppk .none{color:var(--mute);cursor:default;padding:10px 14px}

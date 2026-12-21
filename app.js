@@ -104,6 +104,61 @@ const I = {
   bell: sv('<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/>'),
   eye: sv('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>')
 };
+// Symbole für Projekte (wie das Flugzeug bei „Inbound“ in Todoist). Ohne Symbol zeigt ein Projekt seinen Farbpunkt.
+const PICO = {
+  hash: ['Raute', '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>'],
+  plane: ['Flugzeug', '<path transform="rotate(45 12 12)" d="M12 2.8c.9 0 1.5.9 1.5 2v4.7l7 4.2v2l-7-2.2v4.3l2 1.5v1.7L12 20l-3.5 1v-1.7l2-1.5v-4.3l-7 2.2v-2l7-4.2V4.8c0-1.1.6-2 1.5-2z"/>'],
+  home: ['Zuhause', '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>'],
+  work: ['Arbeit', '<rect x="3.5" y="7" width="17" height="12.5" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0110.5 4h3A1.5 1.5 0 0115 5.5V7M3.5 12.5h17"/>'],
+  heart: ['Herz', '<path d="M12 20l-1.2-1.1C6.4 15 3.5 12.4 3.5 9.3 3.5 6.8 5.5 4.8 8 4.8c1.5 0 3 .7 4 1.9 1-1.2 2.5-1.9 4-1.9 2.5 0 4.5 2 4.5 4.5 0 3.1-2.9 5.7-7.3 9.6z"/>'],
+  health: ['Gesundheit', '<path d="M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z"/>'],
+  pill: ['Medizin', '<rect x="2.6" y="8.5" width="18.8" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="M8.7 8.7l6.6 6.6"/>'],
+  sport: ['Sport', '<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>'],
+  star: ['Stern', '<path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/>'],
+  book: ['Buch', '<path d="M4 5.5A1.5 1.5 0 015.5 4H11v16H5.5A1.5 1.5 0 014 18.5zM20 5.5A1.5 1.5 0 0018.5 4H13v16h5.5a1.5 1.5 0 001.5-1.5z"/>'],
+  learn: ['Lernen', '<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5V16c1.5 1.5 3.5 2 5.5 2s4-.5 5.5-2v-4.5M21.5 9.5v5"/>'],
+  idea: ['Idee', '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2v.1h5v-.1c0-.8.4-1.5 1-2A6 6 0 0012 3z"/>'],
+  cart: ['Einkauf', '<circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/><path d="M3 4h2.5l2.2 11h10.6l2-7.5H6.4"/>'],
+  bag: ['Tasche', '<path d="M5 8h14l-1 12H6z"/><path d="M9 10V7a3 3 0 016 0v3"/>'],
+  gift: ['Geschenk', '<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8C11 5 7 4 7 6.5S12 8 12 8zM12 8c1-3 5-4 5-1.5S12 8 12 8z"/>'],
+  cake: ['Geburtstag', '<path d="M4 20h16v-6.5a2 2 0 00-2-2H6a2 2 0 00-2 2z"/><path d="M4 15.5c1.3 1 2.7 1 4 0s2.7-1 4 0 2.7 1 4 0 2.7-1 4 0M12 11.5V8M12 4.2c.8.9.8 1.8 0 2.6-.8-.8-.8-1.7 0-2.6z"/>'],
+  money: ['Geld', '<circle cx="12" cy="12" r="8.5"/><path d="M15.2 8.7a4 4 0 100 6.6M7.5 11h5.5M7.5 13.2h5.5"/>'],
+  card: ['Karte', '<rect x="3.5" y="6" width="17" height="13" rx="2.5"/><path d="M3.5 10h17M15.5 15h2"/>'],
+  car: ['Auto', '<path d="M4 16v-4l2.2-5h11.6L20 12v4z"/><path d="M4 12h16M6.5 16v2M17.5 16v2"/><circle cx="7.5" cy="13.8" r=".6" fill="currentColor"/><circle cx="16.5" cy="13.8" r=".6" fill="currentColor"/>'],
+  trip: ['Berge', '<path d="M3 19l6-10 4 6 2.5-3.5L21 19z"/><circle cx="17" cy="6" r="1.8"/>'],
+  globe: ['Welt', '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>'],
+  camera: ['Kamera', '<path d="M4 8.5h3.5L9 6h6l1.5 2.5H20V19H4z"/><circle cx="12" cy="13.5" r="3.2"/>'],
+  film: ['Film', '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.5 5v14M16.5 5v14M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/>'],
+  music: ['Musik', '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'],
+  art: ['Kunst', '<path d="M12 3.5a8.5 8.5 0 000 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-.9.7-1.6 1.6-1.6h2.2a3.9 3.9 0 003.9-3.9c0-4-3.8-7.2-8.5-7.2z"/><circle cx="7.8" cy="11" r="1.1"/><circle cx="10.5" cy="7.3" r="1.1"/><circle cx="15" cy="7.8" r="1.1"/>'],
+  code: ['Code', '<path d="M8.5 7l-5 5 5 5M15.5 7l5 5-5 5M13.5 5l-3 14"/>'],
+  chat: ['Gespräch', '<path d="M4 5h16v11H9l-5 4z"/>'],
+  mail: ['Post', '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>'],
+  user: ['Person', '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.2-6 8-6s7 2 8 6"/>'],
+  users: ['Leute', '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5"/><path d="M15.5 5.2a3.5 3.5 0 010 6.6M17.5 14.7c2 .6 3.5 2.2 4 4.8"/>'],
+  coffee: ['Kaffee', '<path d="M4 9h12v6a5 5 0 01-5 5H9a5 5 0 01-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 010 5H16M8 3v3M12 3v3"/>'],
+  food: ['Essen', '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 005 0V3M16.5 21V3c-2 1-3 3.5-3 6.5V13h3"/>'],
+  leaf: ['Natur', '<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z"/><path d="M5 19l8-8"/>'],
+  sun: ['Sonne', '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'],
+  moon: ['Mond', '<path d="M19.5 14.5A8 8 0 019.5 4.5a8 8 0 1010 10z"/>'],
+  shirt: ['Kleidung', '<path d="M8.5 4L4 6.5l1.5 4 2-1V20h9V9.5l2 1 1.5-4L15.5 4c-.5 1.5-1.8 2.5-3.5 2.5S9 5.5 8.5 4z"/>'],
+  box: ['Paket', '<path d="M3.5 7.5L12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5l8.5 4 8.5-4M12 11.5v9"/>'],
+  folder: ['Ordner', '<path d="M3.5 6.5A1.5 1.5 0 015 5h4.5l2 2.5H19a1.5 1.5 0 011.5 1.5v9a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 18z"/>'],
+  lock: ['Schloss', '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/>'],
+  chart: ['Zahlen', '<path d="M4 20h16M7 16v-4M11 16V8M15 16v-6M19 16V5"/>'],
+  trophy: ['Pokal', '<path d="M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8.5 20h7M10 17h4"/>'],
+  target: ['Ziel', '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'],
+  cal: ['Kalender', '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'],
+  flag: ['Fahne', '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'],
+  tag: ['Etikett', '<path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/>']
+};
+const okIcon = k => typeof k === 'string' && Object.hasOwn(PICO, k);
+// Symbol eines Projekts in seiner Farbe. def: was ohne eigenes Symbol erscheint ('dot' Farbpunkt, 'hash' Raute)
+function pIco(p, def = 'dot') {
+  if (!p || p.id === 'inbox') return `<i class="pic pin">${I.inbox}</i>`;
+  const c = okColor(p.color), k = okIcon(p.icon) ? p.icon : def === 'hash' ? 'hash' : '';
+  return k ? `<i class="pic" style="color:${c}">${sv(PICO[k][1])}</i>` : `<i class="dot" style="background:${c}"></i>`;
+}
 const todayIcon = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><text x="12" y="17.2" text-anchor="middle" font-size="9.5" font-weight="600" fill="currentColor" font-family="-apple-system,system-ui,sans-serif">${d}</text></svg>`;
 const ART = `<svg viewBox="0 0 240 170" aria-hidden="true"><ellipse cx="120" cy="156" rx="84" ry="8" fill="var(--line)"/><rect x="58" y="22" width="124" height="128" rx="14" fill="var(--side)"/><rect x="58" y="22" width="124" height="128" rx="14" fill="none" stroke="var(--line)" stroke-width="2"/><rect x="92" y="12" width="56" height="20" rx="7" fill="var(--ink)"/><g stroke="var(--mute)" stroke-width="5" stroke-linecap="round" opacity=".45"><path d="M100 62h56M100 88h46M100 114h52"/></g><g fill="none" stroke-width="3"><circle cx="82" cy="62" r="8" stroke="var(--p3)"/><circle cx="82" cy="88" r="8" stroke="var(--p2)"/><circle cx="82" cy="114" r="8" stroke="var(--p4)"/></g><circle cx="176" cy="122" r="26" fill="var(--acc)"/><path d="M164 122.5l8 8 15-17" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -449,11 +504,11 @@ function row(t, o = {}) {
   if (o.par && t.parent && anyTask(t.parent)) meta.push(`<span>${I.sub}${esc(anyTask(t.parent).title)}</span>`);
   for (const l of labelsOf(t)) meta.push(`<span>${I.tag}${esc(l)}</span>`);
   const nn = notesOf(t).length; if (nn) meta.push(`<span title="Kommentare">${I.note}${nn}</span>`);
-  if (o.proj) { const p = P(t.project), sc = secOf(t); meta.push(`<span class="pj"><i class="dot" style="background:${okColor(p.color)}"></i>${esc(p.name)}${sc ? ' / ' + esc(sc.name) : ''}</span>`); }
+  if (o.proj) { const p = P(t.project), sc = secOf(t); meta.push(`<span class="pj">${pIco(p)}${esc(p.name)}${sc ? ' / ' + esc(sc.name) : ''}</span>`); }
   const fold = o.fold ? `<button class="fold" type="button" data-act="fold" aria-expanded="${o.fold === 2}" aria-label="Unteraufgaben ${o.fold === 2 ? 'einklappen' : 'ausklappen'}">${I.chev}</button>` : '';
   return `<li class="task${t.done ? ' done' : ''}${o.depth ? ' child' : ''}" data-id="${esc(t.id)}"${o.depth ? ` style="--d:${o.depth}"` : ''}><button class="chk p${prioOf(t)}" type="button" data-act="toggle" aria-label="${t.done ? 'Wieder öffnen' : 'Erledigen'}: ${esc(t.title)}">${I.check}</button><div class="tb" data-act="open" role="button" tabindex="0"><div class="tt">${md(t.title || 'Ohne Titel')}</div>${t.desc ? `<div class="ds">${md(String(t.desc).split('\n').find(l => l.trim()) || '')}</div>` : ''}${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div>${fold}</li>`;
 }
-const projLi = (p, q) => { const par = parOf(p) && S.projects.get(parOf(p)), hit = q && !String(p.name).toLowerCase().includes(q) ? secsOf(p).find(x => x.name.toLowerCase().includes(q)) : null; return `<li class="plink"><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}"><i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}${hit ? ' / ' + esc(hit.name) : ''}</span><span class="n">${par ? esc(par.name) : 'Projekt'}</span></button></li>`; };
+const projLi = (p, q) => { const par = parOf(p) && S.projects.get(parOf(p)), hit = q && !String(p.name).toLowerCase().includes(q) ? secsOf(p).find(x => x.name.toLowerCase().includes(q)) : null; return `<li class="plink"><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}">${pIco(p)}<span>${esc(p.name)}${hit ? ' / ' + esc(hit.name) : ''}</span><span class="n">${par ? esc(par.name) : 'Projekt'}</span></button></li>`; };
 const addLine = def => `<button class="addl" type="button" data-act="add" data-def="${esc(JSON.stringify(def || {}))}">${I.plus}Aufgabe hinzufügen</button>`;
 function grp(title, ts, o = {}, extra = '', add, cls = '') { S.rows.push(...ts); return `<section class="grp ${cls}">${title ? `<h2>${esc(title)} <b>${ts.length || ''}</b>${extra}</h2>` : ''}<ul>${ts.map(t => row(t, o)).join('')}</ul>${add ? addLine(add) : ''}</section>`; }
 const folded = (id, n) => LS.get('fold.' + id, n > 5);
@@ -549,7 +604,7 @@ function renderMain() {
     const nv = (k, l, ic, n, id) => `<li><button class="nv" type="button" data-act="go" data-go="${k}"${id ? ` data-id="${esc(id)}"` : ''}>${ic}<span>${l}</span><span class="n">${n || ''}</span></button></li>`;
     h = `<section class="grp"><ul class="blist">${nv('inbox', 'Eingang', I.inbox, op.filter(t => !t.parent && isInbox(t)).length)}${nv('today', 'Heute', todayIcon(pd(t0).getDate()), op.filter(t => isDate(t.due) && t.due <= t0).length)}${nv('upcoming', 'Demnächst', I.up, '')}${nv('done', 'Erledigt', I.done, '')}</ul></section>`;
     const pt = projTree();
-    h += `<section class="grp"><h2>Meine Projekte <button class="lnk" type="button" data-act="newproj">Neues Projekt</button></h2><ul class="blist pblist">${pt.length ? pt.map(([p, d]) => `<li><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${4 + 22 * d}px"` : ''}><i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}</span><span class="n">${cnt.get(p.id) || ''}</span></button></li>`).join('') : '<li class="empty-side">Noch keine Projekte.</li>'}</ul></section>`;
+    h += `<section class="grp"><h2>Meine Projekte <button class="lnk" type="button" data-act="newproj">Neues Projekt</button></h2><ul class="blist pblist">${pt.length ? pt.map(([p, d]) => `<li><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${4 + 22 * d}px"` : ''}>${pIco(p)}<span>${esc(p.name)}</span><span class="n">${cnt.get(p.id) || ''}</span></button></li>`).join('') : '<li class="empty-side">Noch keine Projekte.</li>'}</ul></section>`;
     const lc = new Map(); for (const t of op) for (const l of labelsOf(t)) lc.set(l, (lc.get(l) || 0) + 1);
     if (lc.size) h += `<section class="grp"><h2>Labels</h2><ul class="blist">${[...lc.keys()].sort((a, b) => a.localeCompare(b, 'de')).map(l => nv('label', esc(l), I.tag, lc.get(l), l)).join('')}</ul></section>`;
     const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
@@ -581,7 +636,7 @@ function renderSide() {
   const nav = [['inbox', 'Eingang', I.inbox, nIn], ['today', 'Heute', todayIcon(pd(t0).getDate()), nTo], ['upcoming', 'Demnächst', I.up, ''], ['done', 'Erledigt', I.done, '']];
   $('#nav').innerHTML = nav.map(([k, l, ic, n]) => `<button class="nv${v.k === k ? ' on' : ''}" type="button" data-go="${k}">${ic}<span>${l}</span><span class="n">${n || ''}</span></button>`).join('');
   const ps = projTree(), cnt = new Map(); for (const t of op) if (!t.parent) cnt.set(t.project, (cnt.get(t.project) || 0) + 1);
-  $('#projs').innerHTML = ps.length ? ps.map(([p, d]) => { const n = cnt.get(p.id); return `<button class="nv${v.k === 'proj' && v.id === p.id ? ' on' : ''}" type="button" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${10 + 18 * d}px"` : ''}><i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}</span><span class="n">${n || ''}</span></button>`; }).join('')
+  $('#projs').innerHTML = ps.length ? ps.map(([p, d]) => { const n = cnt.get(p.id); return `<button class="nv${v.k === 'proj' && v.id === p.id ? ' on' : ''}" type="button" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${10 + 18 * d}px"` : ''}>${pIco(p)}<span>${esc(p.name)}</span><span class="n">${n || ''}</span></button>`; }).join('')
     : '<div class="empty-side">Noch keine Projekte. Leg eins mit + an oder schreib #Name in eine Aufgabe.</div>';
   const lc = new Map(); for (const t of op) for (const l of labelsOf(t)) lc.set(l, (lc.get(l) || 0) + 1);
   const ls = [...lc.keys()].sort((a, b) => a.localeCompare(b, 'de'));
@@ -845,9 +900,8 @@ function fillDetail(force) {
   const free = el => force || document.activeElement !== el;
   const set = (el, v) => { if (free(el) && el.value !== v) el.value = v; };
   set(dTitle, String(t.title || '')); set(dDesc, String(t.desc || ''));
-  if (free($('#dProj'))) $('#dProj').innerHTML = projOpts(t.project || 'inbox');
-  const ss = secsOf(S.projects.get(t.project)); $('#dSecL').hidden = !ss.length || !!t.parent;
-  if (free($('#dSec'))) $('#dSec').innerHTML = '<option value="">Kein Abschnitt</option>' + ss.map(x => `<option value="${esc(x.id)}"${x.id === t.section ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  { const p = P(t.project), sc = t.parent ? null : secOf(t), b = $('#dProjB'); b.style.setProperty('--pc', okColor(p.color));
+    b.innerHTML = pIco(p, 'hash') + `<span>${esc(p.name)}${sc ? ' <i>/</i> ' + esc(sc.name) : ''}</span>` + I.chev; }
   set($('#dDue'), isDate(t.due) ? t.due : ''); set($('#dTime'), t.time || '');
   if (free($('#dRec'))) $('#dRec').innerHTML = recOpts(recKey(t.recur), t.due);
   $('#dAftL').hidden = !t.recur || t.recur.u === 'mw'; $('#dAft').checked = !!t.recur?.after;
@@ -859,7 +913,7 @@ function fillDetail(force) {
   dd.classList.toggle('isdone', !!t.done);
   const p = P(t.project), par = t.parent && S.tasks.get(t.parent);
   const sc = secOf(t);
-  $('#dCrumb').innerHTML = `<i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}</span>` + (sc ? ` <span>/</span> <span>${esc(sc.name)}</span>` : '') + (par ? ` <span>/</span> <button type="button" data-open="${esc(par.id)}">${esc(par.title)}</button>` : '');
+  $('#dCrumb').innerHTML = `${pIco(p)}<span>${esc(p.name)}</span>` + (sc ? ` <span>/</span> <span>${esc(sc.name)}</span>` : '') + (par ? ` <span>/</span> <button type="button" data-open="${esc(par.id)}">${esc(par.title)}</button>` : '');
   $('#dSubs').innerHTML = kids(t.id).sort(ord).map(k => `<li class="task${k.done ? ' done' : ''}" data-id="${esc(k.id)}"><button class="chk p${prioOf(k)}" type="button" data-sub="toggle" aria-label="Erledigen: ${esc(k.title)}">${I.check}</button><div class="tb" role="button" tabindex="0" data-sub="open"><div class="tt">${esc(k.title)}</div>${isDate(k.due) ? `<div class="meta"><span>${I.cal}${esc(dueLabel(k.due))}</span></div>` : ''}</div><button class="del" type="button" data-sub="del" aria-label="Unteraufgabe löschen">${I.x}</button></li>`).join('');
   $('#dLabs').innerHTML = labelsOf(t).map(l => `<button type="button" data-lab="${esc(l)}" aria-label="Label ${esc(l)} entfernen">${esc(l)}${I.x}</button>`).join('');
   const f = ms => { const d = new Date(ms); return d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); };
@@ -876,8 +930,70 @@ dTitle.addEventListener('input', () => { const v = dTitle.value.replace(/\n/g, '
 dTitle.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dDesc.focus(); } });
 dTitle.addEventListener('change', () => { const v = dTitle.value.replace(/\s+/g, ' ').trim(); if (v) upd({ title: v.slice(0, 500) }); else dTitle.value = cur()?.title || ''; });
 dDesc.addEventListener('input', () => upd({ desc: dDesc.value.slice(0, 5000) }, true));
-$('#dProj').addEventListener('change', e => { const t = cur(); if (!t) return; const pr = e.target.value; upd({ project: pr, section: null }); for (const k of descOf(t.id)) put('tasks', { ...k, project: pr, section: null }); });
-$('#dSec').addEventListener('change', e => { const t = cur(); if (!t) return; const sc = e.target.value || null; upd({ section: sc }); for (const k of descOf(t.id)) put('tasks', { ...k, section: sc }); });
+// Aufgabe samt Unteraufgaben in ein Projekt (und optional einen Abschnitt) verschieben; v ist „Projekt|Abschnitt“
+function moveTo(v) {
+  const t = cur(); if (!t) return; const [pr, s0] = String(v).split('|'), sc = s0 || null;
+  if (pr !== 'inbox' && !S.projects.has(pr)) return;
+  upd({ project: pr, section: sc }); for (const k of descOf(t.id)) put('tasks', { ...k, project: pr, section: sc });
+}
+
+/* ---------- Projekt wählen (Liste mit Suche, Farben und Symbolen) ---------- */
+const ppk = $('#ppk'), ppkQ = $('#ppkQ'), ppkL = $('#ppkL');
+const secIco = sv('<rect x="4" y="4.5" width="16" height="11" rx="2"/><path d="M4 19.5h16"/>');
+let PK = null, ppkWas = false;
+function ppkItems(t) {
+  const out = [], secs = (p, d) => { if (!t.parent) for (const x of secsOf(S.projects.get(p.id))) out.push({ v: p.id + '|' + x.id, name: x.name, pname: p.name, d: d + 1, sec: 1 }); };
+  out.push({ v: 'inbox|', name: 'Eingang', d: 0, ico: pIco(INBOX) }); secs(INBOX, 0);
+  for (const [p, d] of projTree()) { out.push({ v: p.id + '|', name: p.name, d, ico: pIco(p, 'hash') }); secs(p, d); }
+  return out;
+}
+function ppkRender() {
+  const q = ppkQ.value.trim().toLowerCase(), its = q ? PK.items.filter(x => x.name.toLowerCase().includes(q) || (x.sec && x.pname.toLowerCase().includes(q))) : PK.items;
+  PK.vis = its; if (PK.act >= its.length || PK.act < 0) PK.act = Math.max(0, its.findIndex(x => x.v === PK.val));
+  ppkL.innerHTML = its.length ? its.map((x, i) => `<li role="option" id="ppk${i}" data-i="${i}" class="${i === PK.act ? 'act' : ''}" aria-selected="${x.v === PK.val}" style="--d:${q ? 0 : x.d}">${x.sec ? `<i class="pic sic">${secIco}</i>` : x.ico}<span>${esc(x.name)}${q && x.sec ? `<small>${esc(x.pname)}</small>` : ''}</span>${x.v === PK.val ? `<i class="ok">${I.check}</i>` : ''}</li>`).join('') : '<li class="none" role="presentation">Kein Projekt gefunden</li>';
+  if (its.length) ppkQ.setAttribute('aria-activedescendant', 'ppk' + PK.act); else ppkQ.removeAttribute('aria-activedescendant');
+}
+function ppkMark(i, scroll) {
+  if (!PK?.vis.length) return; PK.act = (i + PK.vis.length) % PK.vis.length;
+  for (const li of ppkL.children) li.classList.toggle('act', +li.dataset.i === PK.act);
+  ppkQ.setAttribute('aria-activedescendant', 'ppk' + PK.act); if (scroll) $('#ppk' + PK.act)?.scrollIntoView({ block: 'nearest' });
+}
+function ppkPlace() {
+  const r = PK.btn.getBoundingClientRect(), w = Math.min(innerWidth - 16, Math.max(320, r.width + 60));
+  const below = innerHeight - r.bottom - 14, above = r.top - 14, up = below < 260 && above > below, mh = Math.min(380, (up ? above : below) - 56);
+  ppk.style.width = w + 'px'; ppk.style.left = Math.max(8, Math.min(r.right - w + 10, innerWidth - w - 8)) + 'px';
+  ppkL.style.setProperty('--mh', Math.max(120, mh) + 'px');
+  if (up) { ppk.style.top = 'auto'; ppk.style.bottom = (innerHeight - r.top + 6) + 'px'; } else { ppk.style.bottom = 'auto'; ppk.style.top = (r.bottom + 6) + 'px'; }
+}
+function ppkOpen(btn, t, pick) {
+  PK = { btn, pick, val: (t.project && t.project !== 'inbox' && S.projects.has(t.project) ? t.project : 'inbox') + '|' + (t.parent ? '' : secOf(t)?.id || ''), items: ppkItems(t), act: -1 };
+  ppkQ.value = ''; ppkRender(); ppk.showPopover(); ppkPlace(); btn.setAttribute('aria-expanded', 'true');
+  $('#ppk' + PK.act)?.scrollIntoView({ block: 'center' }); ppkQ.focus({ preventScroll: true });
+}
+const ppkOpenNow = () => ppk.matches(':popover-open');
+function ppkPick(i) { const x = PK?.vis[i]; if (!x) return; const { pick, btn, val } = PK; ppk.hidePopover(); btn.focus(); if (x.v !== val) pick(x.v); }
+ppk.addEventListener('beforetoggle', e => { if (e.newState === 'closed') PK?.btn.setAttribute('aria-expanded', 'false'); });
+ppk.addEventListener('toggle', () => { if (!ppkOpenNow()) PK = null; });
+dd.addEventListener('close', () => { if (ppkOpenNow()) ppk.hidePopover(); });
+ppkQ.addEventListener('input', () => { if (PK) { PK.act = 0; ppkRender(); ppkL.scrollTop = 0; } });
+ppkQ.addEventListener('keydown', e => {
+  if (!PK) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ppkMark(PK.act + (e.key === 'ArrowDown' ? 1 : -1), true); }
+  else if (e.key === 'Enter') { e.preventDefault(); ppkPick(PK.act); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const b = PK.btn; if (ppkOpenNow()) ppk.hidePopover(); b.focus(); }
+  else if (e.key === 'Tab' && ppkOpenNow()) ppk.hidePopover();
+});
+ppkL.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) ppkPick(+li.dataset.i); });
+ppkL.addEventListener('pointermove', e => { const li = e.target.closest('li[data-i]'); if (li && +li.dataset.i !== PK?.act) ppkMark(+li.dataset.i); });
+addEventListener('resize', () => { if (PK) ppkPlace(); });
+// War die Liste beim Drücken offen, schließt der Klick sie nur (der Browser schließt sie schon beim Loslassen)
+$('#dProjB').addEventListener('pointerdown', () => { ppkWas = ppkOpenNow(); });
+$('#dProjB').addEventListener('click', e => {
+  const t = cur(), was = ppkWas; ppkWas = false; if (!t) return;
+  if (ppkOpenNow()) { ppk.hidePopover(); return; }
+  if (was) return;
+  ppkOpen(e.currentTarget, t, moveTo);
+});
 $('#dDue').addEventListener('change', e => { const v = e.target.value || null, t = cur(); upd({ due: v, time: v ? t.time : null }); });
 $('#dTime').addEventListener('change', e => { const t = cur(), v = e.target.value || null; upd({ time: v, due: v && !isDate(t.due) ? today() : t.due }); });
 $('#dRec').addEventListener('change', e => { const t = cur(); let due = isDate(t.due) ? t.due : null; const r = keepAfter(keyRec(e.target.value, due), t.recur); if (r && !due) { due = recStart(r); if (r.u === 'm' || r.u === 'y') r.day = pd(due).getDate(); } upd({ recur: r, due }); });
@@ -1010,13 +1126,15 @@ $('#dNotes').addEventListener('click', notesClick);
 /* ---------- Projekte ---------- */
 const pdlg = $('#pdlg'); let pEdit = null;
 const swatches = cur => $('#pSw').innerHTML = [...PAL, ...(PAL.some(([c]) => c === cur) ? [] : [[cur, 'Aktuelle Farbe']])].map(([c, n]) => `<label style="--c:${c}"><input type="radio" name="pc" value="${c}" aria-label="${n}"${c === cur ? ' checked' : ''}><i></i></label>`).join('');
+const icPick = (cur, col) => { const g = $('#pIc'); g.style.setProperty('--c', col); g.innerHTML = `<label title="Farbpunkt"><input type="radio" name="pi" value="" aria-label="Kein Symbol, nur Farbpunkt"${cur ? '' : ' checked'}><i class="nodot"></i></label>` + Object.entries(PICO).map(([k, [n, d]]) => `<label title="${n}"><input type="radio" name="pi" value="${k}" aria-label="${n}"${k === cur ? ' checked' : ''}>${sv(d)}</label>`).join(''); };
+$('#pSw').addEventListener('change', e => { if (e.target.name === 'pc') $('#pIc').style.setProperty('--c', e.target.value); });
 function openProj(id) {
   pEdit = id ? S.projects.get(id) : null; $('#pTitle').textContent = pEdit ? 'Projekt bearbeiten' : 'Neues Projekt'; $('#pName').value = pEdit ? pEdit.name : '';
   const no = pEdit ? subProjs(pEdit.id) : new Set(), cp = pEdit ? parOf(pEdit) : null;
   $('#pPar').innerHTML = '<option value="">Keins</option>' + projTree().filter(([p]) => !no.has(p.id)).map(([p, d]) => `<option value="${esc(p.id)}"${p.id === cp ? ' selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}</option>`).join('');
   $('#pSecs').value = secsOf(pEdit).map(x => x.name).join('\n');
   const pp = pEdit && okPre(pEdit.pre) ? pEdit.pre : 0; $('#pPre').innerHTML = PRES.concat(PRES.some(x => x[0] === pp) ? [] : [[pp, preTxt(pp)]]).map(([n, l]) => `<option value="${n}"${n === pp ? ' selected' : ''}>${esc(l)}</option>`).join('');
-  swatches(pEdit ? okColor(pEdit.color).toLowerCase() : PAL[S.projects.size % PAL.length][0]);
+  const col = pEdit ? okColor(pEdit.color).toLowerCase() : PAL[S.projects.size % PAL.length][0]; swatches(col); icPick(pEdit && okIcon(pEdit.icon) ? pEdit.icon : '', col);
   $('#pDel').hidden = !pEdit; document.body.classList.remove('nav'); pdlg.showModal(); $('#pName').focus();
 }
 $('#newProj').onclick = () => openProj(null);
@@ -1026,12 +1144,12 @@ $('#pf').addEventListener('submit', e => {
   const parent = $('#pPar').value || null, names = [...new Set($('#pSecs').value.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 100);
   const old = secsOf(pEdit), used = new Set(names.filter(n => old.some(x => x.name === n))), spare = old.filter(x => !used.has(x.name)), fresh = names.filter(n => !used.has(n));
   const sections = names.map(n => old.find(x => x.name === n) || { id: fresh.length === spare.length ? spare[fresh.indexOf(n)].id : 's' + uid(), name: n });
-  const pre = +$('#pPre').value || 0;
+  const pre = +$('#pPre').value || 0, icon = pdlg.querySelector('[name=pi]:checked')?.value;
   if (pEdit) {
-    const np = { ...pEdit, name: name.slice(0, 60), color: okColor(color), parent, sections: sections.map(x => ({ id: x.id, name: x.name })) }; if (pre) np.pre = pre; else delete np.pre;
+    const np = { ...pEdit, name: name.slice(0, 60), color: okColor(color), parent, sections: sections.map(x => ({ id: x.id, name: x.name })) }; if (pre) np.pre = pre; else delete np.pre; if (okIcon(icon)) np.icon = icon; else delete np.icon;
     put('projects', np);
     const keep = new Set(sections.map(x => x.id)); for (const t of all()) if (t.project === pEdit.id && t.section && !keep.has(t.section)) put('tasks', { ...t, section: null });
-  } else { const p = createProject(name, color, { parent, sections, ...(pre ? { pre } : {}) }); go({ k: 'proj', id: p.id }); }
+  } else { const p = createProject(name, color, { parent, sections, ...(pre ? { pre } : {}), ...(okIcon(icon) ? { icon } : {}) }); go({ k: 'proj', id: p.id }); }
   toolsKey = ''; pdlg.close(); renderMain();
 });
 $('#pDel').onclick = async () => {
@@ -2348,7 +2466,7 @@ function msFill(force) {
   $('#msPar').hidden = !par; if (par) $('#msPar').innerHTML = msIc.back + '<span>' + esc(par.title || 'Ohne Titel') + '</span>';
   // Projekt und Abschnitt
   const p = P(t.project), sc = t.parent ? null : secOf(t), inbox = !t.project || t.project === 'inbox';
-  $('#msProjI').innerHTML = inbox ? I.inbox : I.hash; $('#msProjI').style.color = inbox ? '' : okColor(p.color);
+  $('#msProjI').innerHTML = inbox ? I.inbox : sv(PICO[okIcon(p.icon) ? p.icon : 'hash'][1]); $('#msProjI').style.color = inbox ? '' : okColor(p.color);
   $('#msProjV').textContent = p.name + (sc ? ' / ' + sc.name : '');
   if (free($('#msProj'))) $('#msProj').innerHTML = msProjOpts(t);
   // Datum
@@ -2426,10 +2544,7 @@ $('#msChk').onclick = () => {
   toggle(t.id); if (close) setTimeout(() => { if (ms.open && cur()?.done) msSheet.hide(); }, 380);
 };
 $('#msPar').onclick = () => { const t = cur(); if (t?.parent) openDetail(t.parent); };
-$('#msProj').addEventListener('change', e => {
-  const t = cur(); if (!t) return; const [pr, s0] = e.target.value.split('|'), sc = s0 || null;
-  upd({ project: pr, section: sc }); for (const k of descOf(t.id)) put('tasks', { ...k, project: pr, section: sc });
-});
+$('#msProj').addEventListener('change', e => moveTo(e.target.value));
 $('#msDueR').onclick = () => { if (S.open) openDs(S.open); };
 $('#msPrio').addEventListener('change', e => upd({ prio: +e.target.value }));
 const msAddLab = () => { const i = $('#msLab'), l = i.value.replace(/^@/, '').trim().slice(0, 40), t = cur(); i.value = ''; if (l && t && !labelsOf(t).includes(l)) upd({ labels: [...labelsOf(t), l] }); };
