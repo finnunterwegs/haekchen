@@ -363,9 +363,9 @@ function connect(u) {
     unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, col), { includeMetadataChanges: true }, snap => {
       apply(col, snap);
       if (!snap.metadata.fromCache || snap.size) got[col] = true;
-      if (got.tasks && got.projects && !S.loaded) { S.loaded = true; clearTimeout(timer); banner(''); sweepSoon(); }
+      if (got.tasks && got.projects && !S.loaded) { S.loaded = true; clearTimeout(timer); banner(''); sweepSoon(); ptrDone(); }
       render();
-    }, e => { clearTimeout(timer); S.loaded = true; fail(e); render(); }));
+    }, e => { clearTimeout(timer); S.loaded = true; fail(e); render(); ptrDone(); }));
   }
   // Filter und Label-Favoriten
   unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'views'), snap => { apply('views', snap); render(); }, e => console.error(e)));
@@ -389,6 +389,7 @@ function disconnect() {
 /* ---------- Login ---------- */
 function showLogin(mode) {
   $('#login').hidden = mode === 'none';
+  if (mode === 'form' || mode === 'setup') ptrDone();
   $('#lLoading').hidden = mode !== 'loading';
   $('#setup').hidden = mode !== 'setup';
   $('#lf').hidden = mode !== 'form';
@@ -1143,7 +1144,7 @@ function fillQA() {
   $('#qaGo').disabled = !qaT.value.trim();
   qaMark(qaT.value, p.marks); qaEmpty();
 }
-function qaEmpty() { for (const id of ['#qaDue', '#qaTime']) { const i = $(id); i.parentElement.classList.toggle('empty', !i.value); } }
+function qaEmpty() { for (const id of ['#qaDue', '#qaTime']) { const i = $(id); i.parentElement.classList.toggle('noval', !i.value); } }
 for (const id of ['#qaDue', '#qaTime']) for (const ev of ['input', 'change', 'blur']) $(id).addEventListener(ev, qaEmpty);
 // Erkannte Datums- und Zeitangaben im Eingabefeld rot hinterlegen (wie in Todoist). Dafür liegt hinter dem Feld
 // eine unsichtbare Kopie des Texts, in der nur die Markierungen zu sehen sind.
@@ -3420,6 +3421,45 @@ $('#instBtn').hidden = standalone || NATIVE;
 $('#instBtn').onclick = () => { document.body.classList.remove('nav'); $('#inst').showModal(); };
 $('#instClose').onclick = () => $('#inst').close();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------- Zum Aktualisieren herunterziehen ---------- */
+// Ganz oben nach unten ziehen: Ein Kreis kommt herein und dreht sich mit. Beim Loslassen lädt die Seite neu und holt dabei auch eine neue App-Version.
+// Nach dem Neuladen dreht sich der Kreis weiter, bis die Aufgaben da sind, statt kurz den Ladebildschirm zu zeigen.
+const PTRT = 72, scEl = $('#scroller'); let pt = null, ptrBusy = false;
+const ptr = Object.assign(document.createElement('div'), { id: 'ptr', innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 11-2.4-5.5"/><path d="M19.5 4.5V9H15"/></svg>' });
+ptr.setAttribute('aria-hidden', 'true'); document.body.append(ptr);
+function ptrDone() { document.documentElement.classList.remove('ptrboot'); }
+setTimeout(ptrDone, 6000);
+const ptrSet = p => { ptr.style.setProperty('--pp', p.toFixed(1) + 'px'); ptr.style.setProperty('--pq', Math.min(1, p / PTRT).toFixed(3)); };
+function ptrBack() { ptr.classList.add('back'); ptr.classList.remove('arm'); ptrSet(0); setTimeout(() => { if (!pt) ptr.classList.remove('back'); }, 340); }
+scEl.addEventListener('touchstart', e => {
+  pt = null;
+  if (ptrBusy || e.touches.length !== 1 || scEl.scrollTop > 0 || S.sel || dg || document.querySelector('dialog[open]')) return;
+  pt = { x: e.touches[0].clientX, y: e.touches[0].clientY, p: 0, on: false };
+}, { passive: true });
+scEl.addEventListener('touchmove', e => {
+  if (!pt) return; const t = e.touches[0], dx = t.clientX - pt.x, dy = t.clientY - pt.y;
+  if (!pt.on) {
+    if (dy < -4 || (Math.abs(dx) > 10 && Math.abs(dx) > dy)) { pt = null; return; }
+    if (dy < 10) return;
+    if (scEl.scrollTop > 0 || sw?.on || dg) { pt = null; return; }
+    pt.on = true; pt.y += 10; ptr.classList.remove('back');
+  }
+  if (sw?.on || dg || e.touches.length !== 1) { pt = null; ptrBack(); return; }
+  const d = Math.max(0, t.clientY - pt.y); pt.p = d < 160 ? d * .6 : 96 + (d - 160) * .2;
+  ptrSet(pt.p);
+  const arm = pt.p >= PTRT; if (arm !== ptr.classList.contains('arm')) { ptr.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} }
+}, { passive: true });
+const ptrEnd = e => { const p = pt; pt = null; if (!p?.on) return; if (e.type === 'touchend' && p.p >= PTRT) ptrGo(); else ptrBack(); };
+scEl.addEventListener('touchend', ptrEnd); scEl.addEventListener('touchcancel', ptrEnd);
+async function ptrGo() {
+  ptrBusy = true; ptr.classList.add('back', 'go', 'arm'); ptrSet(PTRT);
+  // Offene Änderungen landen im lokalen Speicher von Firestore und werden nach dem Neuladen gesendet
+  for (const k of [...dirty]) flush(k);
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await Promise.race([reg?.update(), new Promise(r => setTimeout(r, 1500))]); } catch {}
+  try { sessionStorage.setItem('hk.ptr', '1'); } catch {}
+  setTimeout(() => location.reload(), 250);
+}
 
 /* ---------- Aufgabe auf dem Handy (wie in Todoist) ---------- */
 // Öffnet halb hoch, lässt sich ganz hochziehen und nach unten wegwischen. Unten bleibt das Kommentarfeld stehen.

@@ -19,6 +19,8 @@ window.hkTheme = function (t) {
   d.style.colorScheme = t.m === 'light' || t.m === 'dark' ? t.m : '';
 };
 try { hkTheme(JSON.parse(localStorage.getItem('hk.th') || 'null')); } catch (e) {}
+// Nach „Zum Aktualisieren ziehen“ den Ladebildschirm überspringen (app.js nimmt die Klasse weg, sobald die Aufgaben da sind)
+try { if (sessionStorage.getItem('hk.ptr')) { sessionStorage.removeItem('hk.ptr'); document.documentElement.classList.add('ptrboot'); } } catch (e) {}
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">

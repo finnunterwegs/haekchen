@@ -15,7 +15,9 @@
 --fld0:light-dark(hsl(var(--h) 40% 95%),hsl(var(--h) 18% 14%));--tabbg:light-dark(hsl(var(--h) 60% 99% / .78),hsl(var(--h) 20% 15% / .74));--swc:light-dark(hsl(var(--h) 35% 94%),hsl(var(--h) 18% 15%));
 /* Hyperbloom: weiche, leuchtende Farbflächen und Körnung hinter der App */
 --bloom:radial-gradient(75% 55% at 105% -5%,light-dark(hsl(var(--h2) 100% 80% / .55),hsl(var(--h2) 90% 50% / .32)),transparent 70%),radial-gradient(70% 50% at -10% 42%,light-dark(hsl(var(--h) 100% 80% / .5),hsl(var(--h) 90% 52% / .3)),transparent 72%),radial-gradient(90% 55% at 70% 112%,light-dark(hsl(var(--h3) 100% 78% / .45),hsl(var(--h3) 90% 50% / .28)),transparent 70%);
---grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.1 -.42'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch' result='f'/%3E%3CfeColorMatrix in='f' values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.250 -0.500' result='g'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011' numOctaves='2' seed='7' stitchTiles='stitch' result='m'/%3E%3CfeColorMatrix in='m' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.4 -.55'/%3E%3CfeComposite in='g' operator='in'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E");
+--grain-d:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch' result='f'/%3E%3CfeColorMatrix in='f' values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 0.688 -0.275' result='g'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011' numOctaves='2' seed='7' stitchTiles='stitch' result='m'/%3E%3CfeColorMatrix in='m' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.4 -.55'/%3E%3CfeComposite in='g' operator='in'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E");
+--dbloom:radial-gradient(95% 50% at 100% 0%,light-dark(hsl(var(--h2) 100% 86% / .38),hsl(var(--h2) 75% 42% / .16)),transparent 72%),radial-gradient(85% 45% at 0% 100%,light-dark(hsl(var(--h3) 100% 86% / .32),hsl(var(--h3) 75% 42% / .13)),transparent 72%);
 --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
 :root[data-th=classic]{--bg:light-dark(#ffffff,#141517);--side:light-dark(#e9eaec,#1b1c1f);--ink:light-dark(#0b0b0c,#ececee);
 --mute:light-dark(#5f6268,#9a9da3);--line:light-dark(#e1e2e5,#2a2c30);--soft:light-dark(#f4f5f6,#1c1d20);--hov:light-dark(#dcdde0,#25272b);--well:light-dark(#dedfe2,#24262a);
@@ -23,11 +25,11 @@
 --sbg:light-dark(#f6f3ee,#151618);--scard:light-dark(#fff,#222327);--scl:light-dark(#ebe8e2,#2e2f34);
 --pbg0:light-dark(#f4f1ec,#111214);--cardb0:light-dark(#fff,#1c1d21);--cl20:light-dark(#e9e5de,#2a2b30);--fld0:light-dark(#f2f2f4,#232428);--swc:light-dark(#efeff0,#25262a);--tabbg:light-dark(rgb(255 255 255/.8),rgb(38 40 45/.76));--glass:light-dark(rgb(255 255 255/.74),rgb(46 48 54/.66));
 --h2:22;--h3:40;--bloom:radial-gradient(75% 55% at 105% -5%,light-dark(hsl(22 100% 80% / .45),hsl(22 90% 45% / .22)),transparent 70%),radial-gradient(80% 50% at 60% 112%,light-dark(hsl(40 100% 75% / .4),hsl(30 90% 45% / .18)),transparent 70%)}
-:root[data-glow="0"]{--bloom:none}
-:root[data-grain="0"]{--grain:none}
+:root[data-glow="0"]{--bloom:none;--dbloom:none}
+:root[data-grain="0"]{--grain:none;--grain-d:none}
 body::before,body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none}
 body::before{background:var(--bloom)}
-body::after{background:var(--grain);background-size:200px 200px;opacity:.45}
+body::after{background:var(--grain);opacity:.5}
 :root:not([data-th=classic]) #side{background:color-mix(in srgb,var(--side) 70%,transparent)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -217,7 +219,7 @@ dialog::backdrop{background:rgb(10 10 12/.42)}
 .ctr input::-webkit-date-and-time-value{text-align:left;margin:0}
 .ctr input::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer}
 /* iOS zeigt leere Datums- und Zeitfelder ganz leer; dann steht dort „Kein Datum“ bzw. „Keine Uhrzeit“ */
-@media(pointer:coarse){.ctr label.empty input::-webkit-datetime-edit{opacity:0}.ctr label.empty::after{content:attr(data-ph);position:absolute;left:14px;bottom:0;height:48px;display:flex;align-items:center;font-size:17px;font-weight:400;color:color-mix(in srgb,var(--mute) 80%,transparent);pointer-events:none}}
+@media(pointer:coarse){.ctr label.noval input::-webkit-datetime-edit{opacity:0}.ctr label.noval::after{content:attr(data-ph);position:absolute;left:14px;bottom:0;height:48px;display:flex;align-items:center;font-size:17px;font-weight:400;color:color-mix(in srgb,var(--mute) 80%,transparent);pointer-events:none}}
 .foot{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
 .hint{flex:1 1 220px;font-size:13px;color:var(--mute)}
 .hint.okmsg{color:var(--ok);font-weight:500}
@@ -1068,7 +1070,7 @@ body[data-v=upcoming] .nbar::before{opacity:1;inset:0;-webkit-mask-image:none;ma
 
 /* ---------- Design (Einstellungen) ---------- */
 /* Körnung auch auf Fenstern (nach deren eigenem background, damit sie nicht überschrieben wird) */
-dialog,dialog#ms,dialog#pjs{background-image:var(--grain);background-size:200px 200px}
+dialog,dialog#ms,dialog#pjs{background-image:var(--dbloom),var(--grain-d)}
 .thsw{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:14px 4px;padding:16px 10px 14px;border-bottom:1px solid var(--cl2)}
 .ths{position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;border:0;background:none;padding:0;color:var(--ink);font:inherit;font-size:12.5px;line-height:1.2;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ths span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
@@ -1080,3 +1082,15 @@ dialog,dialog#ms,dialog#pjs{background-image:var(--grain);background-size:200px 
 .ths:active i{transform:scale(.94)}
 .ths input[type=color]{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;cursor:pointer}
 
+
+/* Zum Aktualisieren herunterziehen */
+#ptr{position:fixed;left:50%;top:calc(var(--st) + 4px);z-index:60;width:38px;height:38px;margin-left:-19px;border-radius:50%;display:grid;place-items:center;background:var(--bg);color:var(--acc);box-shadow:0 6px 18px rgb(0 0 0/.16),0 0 0 1px var(--line);transform:translateY(calc(var(--pp,0px) - 48px)) scale(calc(.55 + .45 * var(--pq,0)));opacity:var(--pq,0);pointer-events:none;will-change:transform}
+#ptr svg{width:20px;height:20px;transform:rotate(calc(var(--pq,0) * 300deg))}
+#ptr.arm{background:var(--accg);color:#fff;box-shadow:0 6px 20px color-mix(in srgb,var(--acc) 45%,transparent)}
+#ptr.back{transition:transform .32s cubic-bezier(.3,1.35,.5,1),opacity .25s,background-color .2s}
+#ptr.go svg,.ptrboot #ptr svg{animation:ptrspin .75s linear infinite}
+@keyframes ptrspin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.ptrboot #ptr{--pp:72px;--pq:1;background:var(--accg);color:#fff}
+.ptrboot #login{background:transparent}.ptrboot #login>*{visibility:hidden}
+.ptrboot main{visibility:hidden}
+@media(prefers-reduced-motion:reduce){#ptr.go svg,.ptrboot #ptr svg{animation-duration:2.4s}}
