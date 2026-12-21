@@ -42,8 +42,12 @@
   <button class="add" id="addBtn" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Aufgabe hinzufügen</button>
   <label class="srch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="q" type="search" placeholder="Suchen" aria-label="Aufgaben durchsuchen" autocomplete="off"></label>
   <nav id="nav"></nav>
+  <div class="sh" id="favH" hidden>Favoriten</div>
+  <div id="favs"></div>
   <div class="sh">Projekte <button type="button" id="newProj" aria-label="Neues Projekt"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div id="projs"></div>
+  <div class="sh">Filter <button type="button" id="newFilt" aria-label="Neuer Filter"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div id="filts"></div>
   <div class="sh">Labels</div>
   <div id="labs"></div>
   <div class="side-foot">
@@ -62,7 +66,7 @@
   <div class="mbar"><button class="ib" id="menuBtn" type="button" aria-label="Menü öffnen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b>Häkchen</b></div>
   <div id="scroller">
    <div class="wrap">
-    <header class="top"><div class="t"><button id="back" class="back" type="button" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Durchsuchen</button><h1 id="title">Heute</h1><div id="sub"></div></div><div id="tools"></div></header>
+    <header class="top"><div class="t"><button id="back" class="back" type="button" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span id="backT">Durchsuchen</span></button><h1 id="title">Heute</h1><div id="sub"></div></div><div id="tools"></div></header>
     <div id="banner" hidden></div>
     <section id="list" aria-live="polite"></section>
    </div>
@@ -203,6 +207,22 @@
   <div class="sw" id="pSw" role="radiogroup" aria-label="Farbe"></div>
   <div class="fl"><span id="pIcL">Symbol</span><div class="pics" id="pIc" role="radiogroup" aria-labelledby="pIcL"></div></div>
   <div class="row"><button type="button" class="danger" id="pDel">Projekt löschen</button><button type="button" class="sec" id="pCancel">Abbrechen</button><button type="submit" class="pri">Speichern</button></div>
+ </form>
+</dialog>
+
+<dialog id="fdlg" aria-labelledby="fdT">
+ <form id="fdf" class="pad" autocomplete="off">
+  <h3 id="fdT">Neuer Filter</h3>
+  <label class="fl"><span>Name</span><input id="fdN" class="in" type="text" maxlength="60" required placeholder="z. B. Wichtig diese Woche"></label>
+  <label class="fl"><span>Abfrage</span><input id="fdQ" class="in" type="text" maxlength="500" required placeholder="z. B. (heute | überfällig) &amp; p1" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
+  <p class="fdp" id="fdP" aria-live="polite"></p>
+  <details class="fdhelp" id="fdhelp"><summary>Bausteine</summary>
+   <p>Tippe einen Baustein an, um ihn hinzuzufügen. <code>&amp;</code> heißt und, <code>|</code> oder, <code>!</code> nicht, ein Komma macht eine zweite Liste.</p>
+   <div class="fdex"><button type="button" data-ex="heute">heute</button><button type="button" data-ex="überfällig">überfällig</button><button type="button" data-ex="morgen">morgen</button><button type="button" data-ex="7 tage">7 tage</button><button type="button" data-ex="diese woche">diese woche</button><button type="button" data-ex="kein datum">kein datum</button><button type="button" data-ex="datum vor: 31.12.">datum vor: 31.12.</button><button type="button" data-ex="p1">p1</button><button type="button" data-ex="p2">p2</button><button type="button" data-ex="#Projekt">#Projekt</button><button type="button" data-ex="##Projekt">##Projekt (mit Unterprojekten)</button><button type="button" data-ex="/Abschnitt">/Abschnitt</button><button type="button" data-ex="@label">@label</button><button type="button" data-ex="kein label">kein label</button><button type="button" data-ex="frist">frist</button><button type="button" data-ex="wiederkehrend">wiederkehrend</button><button type="button" data-ex="!unteraufgabe">!unteraufgabe</button><button type="button" data-ex="suche: Wort">suche: Wort</button></div>
+  </details>
+  <div class="fl"><span id="fdCL">Farbe</span><div class="sw" id="fdSw" role="radiogroup" aria-labelledby="fdCL"></div></div>
+  <label class="cbl"><input type="checkbox" id="fdFav"> Zu Favoriten hinzufügen</label>
+  <div class="row"><button type="button" class="danger" id="fdDel">Filter löschen</button><button type="button" class="sec" id="fdCancel">Abbrechen</button><button type="submit" class="pri">Speichern</button></div>
  </form>
 </dialog>
 

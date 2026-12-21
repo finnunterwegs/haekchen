@@ -107,7 +107,10 @@ const I = {
   sliders: sv('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   selc: sv('<circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.8 2.8L16 9.7"/><path d="M3 3l2 2M21 3l-2 2" opacity="0"/>'),
   link: sv('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>'),
-  move: sv('<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 4v16"/>')
+  move: sv('<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 4v16"/>'),
+  filt: sv('<path d="M4 5h16l-6.2 7.6V19l-3.6-1.8v-4.6z"/>'),
+  star: sv('<path d="M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.8-5 2.8 1-5.6-4.1-3.9 5.6-.7z"/>'),
+  gear: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>')
 };
 // Symbole für Projekte (wie das Flugzeug bei „Inbound“ in Todoist). Ohne Symbol zeigt ein Projekt seinen Farbpunkt.
 const PICO = {
@@ -169,7 +172,7 @@ const ART = `<svg viewBox="0 0 240 170" aria-hidden="true"><ellipse cx="120" cy=
 
 /* ---------- Zustand ---------- */
 const PAL = [['#ff4f00', 'Orange'], ['#e0a100', 'Gelb'], ['#2fa36b', 'Grün'], ['#14a3b8', 'Türkis'], ['#2d6cdf', 'Blau'], ['#8b5cf6', 'Violett'], ['#e0457b', 'Pink'], ['#7a7d83', 'Grau']];
-const S = { tasks: new Map(), projects: new Map(), view: { k: 'today' }, prev: null, open: null, loaded: false, uid: null, pend: {}, doneLimit: 100, rows: [] };
+const S = { tasks: new Map(), projects: new Map(), views: new Map(), view: { k: 'today' }, prev: null, open: null, loaded: false, uid: null, pend: {}, doneLimit: 100, rows: [] };
 const okColor = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#7a7d83';
 const INBOX = { id: 'inbox', name: 'Eingang', color: '#7a7d83' };
 const P = id => id === 'inbox' || !id ? INBOX : S.projects.get(id) || INBOX;
@@ -304,7 +307,7 @@ const configured = firebaseConfig && typeof firebaseConfig.apiKey === 'string' &
 let auth = null, fs = null, unsubs = [];
 const dirty = new Set(), timers = new Map();
 const strip = o => { const { id, ...d } = o; return JSON.parse(JSON.stringify(d)); };
-const mapOf = col => col === 'tasks' ? S.tasks : S.projects;
+const mapOf = col => col === 'tasks' ? S.tasks : col === 'views' ? S.views : S.projects;
 
 function status() {
   const el = $('#sync'); el.className = '';
@@ -339,12 +342,12 @@ function apply(col, snap) {
   const m = mapOf(col), next = new Map();
   for (const d of snap.docs) { if (dirty.has(col + '/' + d.id)) continue; const v = d.data(); if (v && typeof v === 'object') next.set(d.id, { ...v, id: d.id }); }
   for (const k of dirty) { const [c, id] = k.split('/'); if (c === col && m.has(id)) next.set(id, m.get(id)); }
-  if (col === 'tasks') S.tasks = next; else S.projects = next;
+  if (col === 'tasks') S.tasks = next; else if (col === 'views') S.views = next; else S.projects = next;
   bump();
   S.pend[col] = snap.metadata.hasPendingWrites;
 }
 function connect(u) {
-  S.uid = u.uid; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); bump();
+  S.uid = u.uid; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); S.views = new Map(); bump();
   $('#who').textContent = u.email || ''; S.email = u.email || '';
   const got = { tasks: false, projects: false };
   const timer = setTimeout(() => { if (!S.loaded) banner('Deine Aufgaben sind gerade nicht erreichbar. Die Liste füllt sich, sobald die Verbindung steht.'); }, 10000);
@@ -356,6 +359,8 @@ function connect(u) {
       render();
     }, e => { clearTimeout(timer); S.loaded = true; fail(e); render(); }));
   }
+  // Filter und Label-Favoriten
+  unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'views'), snap => { apply('views', snap); render(); }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(fb.doc(fs, 'users', u.uid, 'meta', 'push'), snap => { PUSH.doc = snap.data() || {}; if (rmd.open) remDlgFill(); remSoon(); }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(arcIdxRef(), snap => {
     const d = snap.data(); ARC.idx = d && d.chunks && typeof d.chunks === 'object' ? d.chunks : {}; ARC.idxReady = true;
@@ -368,7 +373,7 @@ function disconnect() {
   for (const k of [...dirty]) flush(k);
   unsubs.forEach(f => f()); unsubs = []; resetArc();
   PUSH.doc = {}; REM.list = []; if (NATIVE && !QUICK && REM.nkey !== '[]') { REM.nkey = '[]'; try { window.webkit?.messageHandlers?.rem?.postMessage([]); } catch {} }
-  S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); bump();
+  S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); S.views = new Map(); bump();
   if ($('#dd').open) $('#dd').close();
   if (ms.open) ms.close();
 }
@@ -532,9 +537,9 @@ const dayHead = d => { const x = pd(d), n = diff(today(), d), s = x.getDate() + 
 /* ---------- Anzeige: Sortieren, Gruppieren, Filtern je Ansicht ---------- */
 // Wird je Ansicht im Gerät gespeichert (vo.<Ansicht>). „Standard“ heißt: so wie die Ansicht von sich aus sortiert.
 const VO_DEF = { layout: 'list', done: false, group: 'auto', sort: 'auto', dir: 'asc', fDate: 'all', fDl: 'all', fPrio: 0, fLab: '' };
-const VO_VIEWS = ['inbox', 'proj', 'today', 'upcoming', 'label'];
-const voKey = (v = S.view) => v.k === 'proj' ? 'p:' + v.id : v.k === 'label' ? 'l:' + v.id : v.k;
-const voOk = (v = S.view) => VO_VIEWS.includes(v.k) && (v.k !== 'proj' || S.projects.has(v.id));
+const VO_VIEWS = ['inbox', 'proj', 'today', 'upcoming', 'label', 'filter'];
+const voKey = (v = S.view) => v.k === 'proj' ? 'p:' + v.id : v.k === 'label' ? 'l:' + v.id : v.k === 'filter' ? 'f:' + v.id : v.k;
+const voOk = (v = S.view) => VO_VIEWS.includes(v.k) && (v.k !== 'proj' || S.projects.has(v.id)) && (v.k !== 'filter' || S.views.get(v.id)?.kind === 'filter');
 function voOpts(v = S.view) {
   const k = v.k, list = k === 'inbox' || k === 'proj';
   return {
@@ -681,6 +686,33 @@ function renderMain() {
     h = !ts.length ? (all0.length ? voNone() : empty('Keine offenen Aufgaben', 'Mit diesem Label ist gerade nichts zu tun.') + addLine(base))
       : o.group === 'auto' ? grp('', ts, { proj: 1, par: 1 }, '', base) : voGroups(ts, o.group, voSort(o, byDue)).map(x => voGrpHtml(x, { proj: 1, par: 1 }, base)).join('');
     if (o.done) h += voDone(t => labelsOf(t).includes(v.id));
+  } else if (v.k === 'filter') {
+    const f = S.views.get(v.id);
+    if (!f || f.kind !== 'filter') { title = 'Filter'; h = S.loaded ? empty('Filter nicht gefunden', 'Er wurde vielleicht gelöscht.') : '<p class="loading">Lade …</p>'; }
+    else {
+      const o = vo(), c = fCompile(f.q), srt = voSort(o, byDue), ro = { proj: 1, par: 1 };
+      title = f.name; sub = f.q; tk = 'filter:' + f.id + f.name + f.q + voSig(o); tools = voTools(o);
+      const all0 = opn().filter(c.any), ts0 = voFilter(all0, o);
+      if (!ts0.length) h = all0.length ? voNone() : empty('Nichts gefunden', 'Gerade passt keine offene Aufgabe zu diesem Filter.');
+      else if (o.group !== 'auto') h = voGroups(ts0, o.group, srt).map(x => voGrpHtml(x, ro, {})).join('');
+      else if (c.parts.length > 1) h = c.parts.map(x => { const xs = ts0.filter(x.fn).sort(srt); return xs.length ? grp(x.text, xs, ro) : ''; }).join('');
+      else h = grp('', ts0.sort(srt), ro);
+      if (o.done) h += voDone(c.any);
+      if (c.bad.length) h = `<p class="fbad">${I.filt}<span>Nicht erkannt, deshalb als Text gesucht: ${c.bad.map(x => '„' + esc(x) + '“').join(', ')}</span><button class="lnk" type="button" data-act="editfilter">Bearbeiten</button></p>` + h;
+    }
+  } else if (v.k === 'fl') {
+    title = 'Filter & Labels'; tk = 'fl';
+    const op = opn(), fs0 = filters(), lc = new Map(); for (const t of op) for (const l of labelsOf(t)) lc.set(l, (lc.get(l) || 0) + 1);
+    const labs = [...new Set([...lc.keys(), ...VIEWS().filter(x => x.kind === 'label' && typeof x.name === 'string').map(x => x.name)])].sort((a, b) => a.localeCompare(b, 'de'));
+    const li = (k, id, ic, name, n) => `<li><button class="nv" type="button" data-act="go" data-go="${k}" data-id="${esc(id)}">${ic}<span>${esc(name)}</span>${isFav(k, id) ? `<i class="fstar" title="Favorit">${I.star}</i>` : ''}<span class="n">${n || ''}</span></button></li>`;
+    h = `<section class="bsec"><div class="bsh"><span class="bsht">Filter</span><button class="bplus" type="button" data-act="newfilter" aria-label="Neuer Filter">${I.plus}</button></div><div class="bcard">${fs0.length ? `<ul class="blist">${fs0.map(f => li('filter', f.id, fIco(f), f.name, fCount(f))).join('')}</ul>` : `<p class="bempty">Ein Filter ist eine gespeicherte Suche, z. B. <code>heute &amp; p1</code> oder <code>@einkauf | #Haushalt</code>.<br><button class="lnk" type="button" data-act="newfilter">Ersten Filter anlegen</button></p>`}</div></section>`
+      + `<section class="bsec"><div class="bsh"><span class="bsht">Labels</span></div><div class="bcard">${labs.length ? `<ul class="blist">${labs.map(l => li('label', l, I.tag, l, lc.get(l))).join('')}</ul>` : '<p class="bempty">Labels entstehen, wenn du @Label in eine Aufgabe schreibst.</p>'}</div></section>`;
+  } else if (v.k === 'settings') {
+    title = 'Einstellungen'; tk = 'settings';
+    const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
+    h = `<section class="bsec"><div class="bsh"><span class="bsht">Konto</span></div><div class="bcard"><div class="bacct"><span class="av">${esc((S.email || '?')[0].toUpperCase())}</span><span><b>${esc(S.email || '')}</b><small id="bsync"></small></span></div><ul class="blist">${act('out', I.out, 'Abmelden')}</ul></div></section>`
+      + `<section class="bsec"><div class="bsh"><span class="bsht">App</span></div><div class="bcard"><ul class="blist">${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}</ul></div></section>`
+      + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}</ul></div></section>`;
   } else if (v.k === 'search') {
     title = 'Suchen'; sub = v.q ? '„' + v.q + '“' : ''; tk = 'search';
     tools = `<label class="msrch">${I.search}<input id="mq" type="search" placeholder="Aufgaben und Projekte" aria-label="Aufgaben und Projekte durchsuchen" autocomplete="off" enterkeyhint="search" value="${esc(v.q)}"></label>`;
@@ -694,20 +726,27 @@ function renderMain() {
       const ps = projTree().filter(([p]) => String(p.name).toLowerCase().includes(q) || secsOf(p).some(x => x.name.toLowerCase().includes(q)));
       loadArchive();
       const a = opn().filter(m).sort(byDue), b = [...all().filter(t => t.done), ...arcOnly()].filter(m).sort((x, y) => (y.doneAt || 0) - (x.doneAt || 0)).slice(0, 50);
-      h = (ps.length ? `<section class="grp"><h2>Projekte <b>${ps.length}</b></h2><ul>${ps.map(([p]) => projLi(p, q)).join('')}</ul></section>` : '') + (a.length ? grp('Aufgaben', a, { proj: 1, par: 1 }) : '') + (b.length ? grp('Erledigt', b, { proj: 1 }) : '');
+      h = `<p class="sfilt"><button class="lnk" type="button" data-act="savefilter">${I.filt}Als Filter speichern</button></p>` + (ps.length ? `<section class="grp"><h2>Projekte <b>${ps.length}</b></h2><ul>${ps.map(([p]) => projLi(p, q)).join('')}</ul></section>` : '') + (a.length ? grp('Aufgaben', a, { proj: 1, par: 1 }) : '') + (b.length ? grp('Erledigt', b, { proj: 1 }) : '');
       if (!h) h = empty('Keine Treffer', 'Versuch es mit einem anderen Wort.');
     }
   } else if (v.k === 'browse') {
     title = 'Durchsuchen'; tk = 'browse';
     const op = opn(), t0 = today(), cnt = new Map(); for (const t of op) if (!t.parent) cnt.set(t.project, (cnt.get(t.project) || 0) + 1);
     const nv = (k, l, ic, n, id) => `<li><button class="nv" type="button" data-act="go" data-go="${k}"${id ? ` data-id="${esc(id)}"` : ''}>${ic}<span>${l}</span><span class="n">${n || ''}</span></button></li>`;
-    h = `<section class="grp"><ul class="blist">${nv('inbox', 'Eingang', I.inbox, op.filter(t => !t.parent && isInbox(t)).length)}${nv('today', 'Heute', todayIcon(pd(t0).getDate()), op.filter(t => isDate(t.due) && t.due <= t0).length)}${nv('upcoming', 'Demnächst', I.up, '')}${nv('done', 'Erledigt', I.done, '')}</ul></section>`;
-    const pt = projTree();
-    h += `<section class="grp"><h2>Meine Projekte <button class="lnk" type="button" data-act="newproj">Neues Projekt</button></h2><ul class="blist pblist">${pt.length ? pt.map(([p, d]) => `<li><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${4 + 22 * d}px"` : ''}>${pIco(p)}<span>${esc(p.name)}</span><span class="n">${cnt.get(p.id) || ''}</span></button></li>`).join('') : '<li class="empty-side">Noch keine Projekte.</li>'}</ul></section>`;
-    const lc = new Map(); for (const t of op) for (const l of labelsOf(t)) lc.set(l, (lc.get(l) || 0) + 1);
-    if (lc.size) h += `<section class="grp"><h2>Labels</h2><ul class="blist">${[...lc.keys()].sort((a, b) => a.localeCompare(b, 'de')).map(l => nv('label', esc(l), I.tag, lc.get(l), l)).join('')}</ul></section>`;
-    const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
-    h += `<section class="grp"><h2>Konto</h2><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}${act('out', I.out, 'Abmelden')}</ul><p class="bfoot"><span id="bsync"></span><br>${esc(S.email || '')}</p></section>`;
+    const fold = k => LS.get('bfold.' + k, false);
+    const sh = (k, label, extra = '') => `<div class="bsh"><button type="button" class="bsht" data-act="bfold" data-k="${k}" aria-expanded="${!fold(k)}">${label}${I.chev}</button>${extra}</div>`;
+    h = `<div class="bhead"><button type="button" class="bprof" data-act="settings"><span class="av">${esc((S.email || '?')[0].toUpperCase())}</span><span>Mein Konto</span></button><span class="bsp"></span><button type="button" class="rnd" data-act="rm" aria-label="Erinnerungen">${I.bell}</button><button type="button" class="rnd" data-act="settings" aria-label="Einstellungen">${I.gear}</button></div>`;
+    h += `<div class="bcard"><ul class="blist">${nv('inbox', 'Eingang', I.inbox, op.filter(t => !t.parent && isInbox(t)).length)}${nv('today', 'Heute', todayIcon(pd(t0).getDate()), op.filter(t => isDate(t.due) && t.due <= t0).length)}${nv('upcoming', 'Demnächst', I.up, '')}${nv('fl', 'Filter &amp; Labels', I.filt, '')}${nv('done', 'Erledigt', I.done, '')}</ul></div>`;
+    const fv = favs();
+    if (fv.length) h += `<section class="bsec">${sh('fav', 'Favoriten')}${fold('fav') ? '' : `<div class="bcard"><ul class="blist">${fv.map(x => nv(x.k, esc(x.name), x.ic, x.n, x.id)).join('')}</ul></div>`}</section>`;
+    // Projekte als Baum, Unterprojekte lassen sich einklappen
+    const pt = projTree(), par = new Set(pt.map(([p]) => parOf(p)).filter(Boolean)); let hide = -1;
+    const rows = pt.map(([p, d]) => {
+      if (hide >= 0 && d > hide) return ''; hide = -1;
+      const kids = par.has(p.id), f = kids && LS.get('pfold.' + p.id, false); if (f) hide = d;
+      return `<li class="prow"><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${14 + 22 * d}px"` : ''}>${pIco(p)}<span>${esc(p.name)}</span><span class="n">${cnt.get(p.id) || ''}</span></button>${kids ? `<button class="pfold" type="button" data-act="pfold" data-id="${esc(p.id)}" aria-expanded="${!f}" aria-label="Unterprojekte von „${esc(p.name)}“ ${f ? 'zeigen' : 'verbergen'}">${I.chev}</button>` : ''}</li>`;
+    }).join('');
+    h += `<section class="bsec">${sh('proj', 'Meine Projekte', `<button class="bplus" type="button" data-act="newproj" aria-label="Neues Projekt">${I.plus}</button>`)}${fold('proj') ? '' : `<div class="bcard"><ul class="blist pblist">${rows || '<li class="empty-side">Noch keine Projekte.</li>'}</ul></div>`}</section>`;
   } else if (v.k === 'done') {
     title = 'Erledigt'; loadArchive();
     const pf = S.doneProj && (S.doneProj === 'inbox' || S.projects.has(S.doneProj)) ? S.doneProj : '', inP = pf ? (pf === 'inbox' ? new Set(['inbox']) : subProjs(pf)) : null;
@@ -730,7 +769,8 @@ function renderMain() {
   $('#title').textContent = title; $('#sub').textContent = sub; setTools(tk, tools); L.innerHTML = h;
   if (v.k === 'upcoming') upVars();
   if (S.sel) selBar();
-  $('#back').hidden = !['proj', 'label', 'upcoming', 'done'].includes(v.k); status();
+  $('#back').hidden = !['proj', 'label', 'upcoming', 'done', 'filter', 'fl', 'settings'].includes(v.k); status();
+  $('#backT').textContent = S.backTo?.k === 'fl' ? 'Filter & Labels' : 'Durchsuchen';
   document.title = title && title !== 'Häkchen' ? title + ' · Häkchen' : 'Häkchen';
 }
 function renderSide() {
@@ -738,6 +778,11 @@ function renderSide() {
   const nTo = op.filter(t => isDate(t.due) && t.due <= t0).length, nIn = op.filter(t => !t.parent && isInbox(t)).length;
   const nav = [['inbox', 'Eingang', I.inbox, nIn], ['today', 'Heute', todayIcon(pd(t0).getDate()), nTo], ['upcoming', 'Demnächst', I.up, ''], ['done', 'Erledigt', I.done, '']];
   $('#nav').innerHTML = nav.map(([k, l, ic, n]) => `<button class="nv${v.k === k ? ' on' : ''}" type="button" data-go="${k}">${ic}<span>${l}</span><span class="n">${n || ''}</span></button>`).join('');
+  const fv = favs(); $('#favH').hidden = !fv.length;
+  $('#favs').innerHTML = fv.map(x => `<button class="nv${v.k === x.k && v.id === x.id ? ' on' : ''}" type="button" data-go="${x.k}" data-id="${esc(x.id)}">${x.ic}<span>${esc(x.name)}</span><span class="n">${x.n || ''}</span></button>`).join('');
+  const fs0 = filters();
+  $('#filts').innerHTML = fs0.length ? fs0.map(f => `<button class="nv${v.k === 'filter' && v.id === f.id ? ' on' : ''}" type="button" data-go="filter" data-id="${esc(f.id)}">${fIco(f)}<span>${esc(f.name)}</span><span class="n">${fCount(f) || ''}</span></button>`).join('')
+    : '<div class="empty-side">Gespeicherte Suchen wie „heute &amp; p1“. Leg einen mit + an.</div>';
   const ps = projTree(), cnt = new Map(); for (const t of op) if (!t.parent) cnt.set(t.project, (cnt.get(t.project) || 0) + 1);
   $('#projs').innerHTML = ps.length ? ps.map(([p, d]) => { const n = cnt.get(p.id); return `<button class="nv${v.k === 'proj' && v.id === p.id ? ' on' : ''}" type="button" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${10 + 18 * d}px"` : ''}>${pIco(p)}<span>${esc(p.name)}</span><span class="n">${n || ''}</span></button>`; }).join('')
     : '<div class="empty-side">Noch keine Projekte. Leg eins mit + an oder schreib #Name in eine Aufgabe.</div>';
@@ -852,21 +897,25 @@ document.addEventListener('pointerup', e => {
 document.addEventListener('pointercancel', e => { if (upSw && e.pointerId === upSw.id) upSw = null; });
 
 /* ---------- Navigation ---------- */
-const hashOf = v => v.k === 'proj' ? 'p-' + v.id : ['inbox', 'today', 'upcoming', 'done', 'browse'].includes(v.k) ? v.k : '';
+const NAVK = ['inbox', 'today', 'upcoming', 'done', 'browse', 'fl', 'settings'];
+const hashOf = v => v.k === 'proj' ? 'p-' + v.id : v.k === 'filter' ? 'f-' + v.id : v.k === 'label' ? 'l-' + encodeURIComponent(v.id) : NAVK.includes(v.k) ? v.k : '';
+const vOf = (k, id) => k === 'proj' || k === 'label' || k === 'filter' ? { k, id } : { k };
 function go(v, o = {}) {
   if (v.k === 'proj' && v.id) addRecentV('proj:' + v.id);
   if (v.k === 'upcoming' && S.view?.k !== 'upcoming') { S.upSel = today(); S.upWeek = null; S.upMonth = false; }
   if (S.sel) { S.sel = null; document.body.classList.remove('selecting'); selbar.hidden = true; }
   if (vod.open) voHide();
-  if (v.k !== S.view?.k || v.id !== S.view?.id) { S.calMon = null; S.calSel = null; }
+  if (v.k !== S.view?.k || v.id !== S.view?.id) { S.calMon = null; S.calSel = null; S.backTo = (v.k === 'filter' || v.k === 'label') && S.view?.k === 'fl' ? { k: 'fl' } : (v.k === 'filter' || v.k === 'label') && S.backTo?.k === 'fl' && S.view?.k === v.k ? S.backTo : null; }
   S.view = v; if (v.k !== 'search') { $('#q').value = ''; S.prev = null; }
   const h = hashOf(v); if (h && !o.fromHash && location.hash !== '#' + h) history.replaceState(null, '', '#' + h);
   document.body.classList.remove('nav'); S.doneLimit = 100; renderLists(); $('#scroller').scrollTop = 0;
 }
 function fromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (['inbox', 'today', 'upcoming', 'done', 'browse'].includes(h)) return { k: h };
+  if (NAVK.includes(h)) return { k: h };
   if (/^p-[\w.~:@+-]+$/.test(h)) return { k: 'proj', id: h.slice(2) };
+  if (/^f-[\w.~:@+-]+$/.test(h)) return { k: 'filter', id: h.slice(2) };
+  if (h.startsWith('l-') && h.length > 2) return { k: 'label', id: h.slice(2) };
   return null;
 }
 addEventListener('hashchange', () => { const v = fromHash(); if (v && hashOf(v) !== hashOf(S.view)) go(v, { fromHash: 1 }); });
@@ -923,7 +972,13 @@ $('#list').addEventListener('click', e => {
   if (act === 'upmon') { if (Date.now() - upSwAt > 350) upToggle(); return; }
   if (act === 'upprev' || act === 'upnext') { upShift(act === 'upnext' ? 1 : -1); return; }
   if (act === 'uptoday') { upPick(today()); return; }
-  if (act === 'go') { const k = a.dataset.go; if (S.view.k === 'search' && S.view.q) addRecentQ(S.view.q); go(k === 'proj' || k === 'label' ? { k, id: a.dataset.id } : { k }); return; }
+  if (act === 'go') { const k = a.dataset.go; if (S.view.k === 'search' && S.view.q) addRecentQ(S.view.q); go(vOf(k, a.dataset.id)); return; }
+  if (act === 'newfilter') { openFilter(null); return; }
+  if (act === 'editfilter') { if (S.view.k === 'filter') openFilter(S.view.id); return; }
+  if (act === 'savefilter') { if (S.view.q) { addRecentQ(S.view.q); openFilter(null, 'suche: ' + S.view.q); } return; }
+  if (act === 'settings') { go({ k: 'settings' }); return; }
+  if (act === 'bfold') { LS.set('bfold.' + a.dataset.k, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
+  if (act === 'pfold') { LS.set('pfold.' + a.dataset.id, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
   if (act === 'rq') { S.view = { k: 'search', q: a.dataset.q }; addRecentQ(a.dataset.q); toolsKey = ''; renderLists(); return; }
   if (act === 'rqdel') { LS.set('recentQ', recentQ().filter(x => x !== a.dataset.q)); renderMain(); return; }
   if (act === 'rqclear') { LS.set('recentQ', []); renderMain(); return; }
@@ -957,14 +1012,15 @@ $('#tabs').addEventListener('click', e => {
   if (S.view.k === k) { $('#scroller').scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); return; }
   go({ k });
 });
-$('#back').onclick = () => go({ k: 'browse' });
+$('#back').onclick = () => go(S.backTo || { k: 'browse' });
 $('#tools').addEventListener('change', e => { if (e.target.id === 'doneProj') { S.doneProj = e.target.value; S.doneLimit = 100; renderMain(); } });
 $('#tools').addEventListener('pointerdown', () => { mnHeld = mnu.matches(':popover-open') ? MU?.btn : null; });
 $('#tools').addEventListener('click', e => {
   if (e.target.closest('#voBtn')) voOpen(e.target.closest('#voBtn'));
   const mb = e.target.closest('#moreBtn'); if (mb) moreMenu(mb);
 });
-$('#side').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; const k = b.dataset.go; go(k === 'proj' || k === 'label' ? { k, id: b.dataset.id } : { k }); });
+$('#side').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; go(vOf(b.dataset.go, b.dataset.id)); });
+$('#newFilt').onclick = () => openFilter(null);
 $('#menuBtn').onclick = () => document.body.classList.add('nav');
 $('#scrim').onclick = () => document.body.classList.remove('nav');
 $('#q').addEventListener('input', e => { const q = e.target.value.trim(); if (q) { if (S.view.k !== 'search') S.prev = S.view; S.view = { k: 'search', q }; renderLists(); } else if (S.view.k === 'search') { const p = S.prev || { k: 'today' }; S.prev = null; S.view = p; renderLists(); } });
@@ -1253,7 +1309,7 @@ $('#dNotes').addEventListener('click', notesClick);
 
 /* ---------- Projekte ---------- */
 const pdlg = $('#pdlg'); let pEdit = null;
-const swatches = cur => $('#pSw').innerHTML = [...PAL, ...(PAL.some(([c]) => c === cur) ? [] : [[cur, 'Aktuelle Farbe']])].map(([c, n]) => `<label style="--c:${c}"><input type="radio" name="pc" value="${c}" aria-label="${n}"${c === cur ? ' checked' : ''}><i></i></label>`).join('');
+const swatches = (cur, el = '#pSw', nm = 'pc') => $(el).innerHTML = [...PAL, ...(PAL.some(([c]) => c === cur) ? [] : [[cur, 'Aktuelle Farbe']])].map(([c, n]) => `<label style="--c:${c}"><input type="radio" name="${nm}" value="${c}" aria-label="${n}"${c === cur ? ' checked' : ''}><i></i></label>`).join('');
 const icPick = (cur, col) => { const g = $('#pIc'); g.style.setProperty('--c', col); g.innerHTML = `<label title="Farbpunkt"><input type="radio" name="pi" value="" aria-label="Kein Symbol, nur Farbpunkt"${cur ? '' : ' checked'}><i class="nodot"></i></label>` + Object.entries(PICO).map(([k, [n, d]]) => `<label title="${n}"><input type="radio" name="pi" value="${k}" aria-label="${n}"${k === cur ? ' checked' : ''}>${sv(d)}</label>`).join(''); };
 $('#pSw').addEventListener('change', e => { if (e.target.name === 'pc') $('#pIc').style.setProperty('--c', e.target.value); });
 function openProj(id) {
@@ -2158,15 +2214,18 @@ addEventListener('resize', () => { if (mnu.matches(':popover-open')) mnu.hidePop
 $('#scroller').addEventListener('scroll', () => { if (mnu.matches(':popover-open') && !MU?.btn.closest('#selbar')) mnu.hidePopover(); }, { passive: true });
 
 function moreMenu(btn) {
-  const v = S.view, o = vo(), p = v.k === 'proj' ? S.projects.get(v.id) : null;
+  const v = S.view, o = vo(), p = v.k === 'proj' ? S.projects.get(v.id) : null, f = v.k === 'filter' ? S.views.get(v.id) : null, fk = p ? 'proj' : f ? 'filter' : v.k === 'label' ? 'label' : null;
   menu(btn, [
     p && { l: 'Projekt bearbeiten', ic: I.edit, fn: () => openProj(p.id) },
     p && { l: 'Abschnitt hinzufügen', ic: I.sec, fn: () => openSec(p.id, null) },
-    p && { sep: 1 },
+    f && { l: 'Filter bearbeiten', ic: I.edit, fn: () => openFilter(f.id) },
+    fk && { l: isFav(fk, v.id) ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen', ic: I.star, fn: () => togFav(fk, v.id) },
+    fk && { sep: 1 },
     { l: 'Aufgaben auswählen', ic: I.selc, fn: () => selStart() },
     { l: o.done ? 'Erledigte ausblenden' : 'Erledigte einblenden', ic: I.done, fn: () => { setVo({ done: !o.done }); renderMain(); } },
-    p && { sep: 1 },
-    p && { l: 'Link kopieren', ic: I.link, fn: () => copyText(location.origin + location.pathname + '#p-' + p.id, 'Link kopiert') }
+    fk && { sep: 1 },
+    fk && { l: 'Link kopieren', ic: I.link, fn: () => copyText(location.origin + location.pathname + '#' + hashOf(v), 'Link kopiert') },
+    f && { l: 'Filter löschen', ic: I.trash, danger: 1, fn: async () => { if (await ask('Filter „' + f.name + '“ löschen? Die Aufgaben bleiben erhalten.')) { fEdit = f; $('#fdDel').onclick(); } } }
   ], { label: 'Weitere Aktionen' });
 }
 async function copyText(s, msg) { try { await navigator.clipboard.writeText(s); toast(msg); } catch { toast('Kopieren ging nicht'); } }
@@ -2299,6 +2358,118 @@ document.addEventListener('keydown', e => {
   else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && !e.target.closest('input,textarea,[contenteditable]')) { e.preventDefault(); for (const id of selVis()) S.sel.add(id); selPaint(); selBar(); }
 });
 
+/* ---------- Filter: gespeicherte Suchen ---------- */
+// Abfragen wie in Todoist: heute | überfällig, p1 & #Arbeit, @einkauf, 7 tage, datum vor: 24.12., !wiederkehrend
+// & = und, | = oder, ! = nicht, Klammern; ein Komma teilt in mehrere Listen.
+const VIEWS = () => [...S.views.values()];
+const filters = () => VIEWS().filter(x => x.kind === 'filter' && typeof x.name === 'string' && typeof x.q === 'string').sort((a, b) => (a.order || 0) - (b.order || 0));
+const labId = l => 'l' + [...String(l)].reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)) >>> 0, 7).toString(36);
+const labFav = l => !!S.views.get(labId(l))?.fav;
+const fnorm = s => String(s || '').toLowerCase().trim();
+const wild = s => new RegExp('^' + fnorm(s).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+function fDate(s) { s = String(s).trim(); if (isDate(s)) return s; const r = parse('x ' + s.replace(/(^|\s)(mo|di|mi|do|fr|sa|so)\.?(?=\s|$)/gi, (m, a, w) => a + DSABBR[w.toLowerCase()])); return r.title === 'x' && r.due ? r.due : null; }
+function fAtom(a) {
+  const s = fnorm(a).replace(/\s+/g, ' '), t0 = today(); let m;
+  if (!s) return null;
+  if (/^(\*|alle|all)$/.test(s)) return () => true;
+  if (/^(heute|today)$/.test(s)) return t => t.due === t0;
+  if (/^(morgen|tomorrow)$/.test(s)) return t => t.due === addD(t0, 1);
+  if (/^(gestern|yesterday)$/.test(s)) return t => t.due === addD(t0, -1);
+  if (/^(überfällig|ueberfaellig|overdue|od)$/.test(s)) return t => isDate(t.due) && t.due < t0;
+  if (/^(kein datum|ohne datum|no date)$/.test(s)) return t => !isDate(t.due);
+  if (/^(datum|mit datum|has date)$/.test(s)) return t => isDate(t.due);
+  if ((m = s.match(/^(?:nächste |naechste |next )?(\d{1,3}) ?(?:tage|tag|days|day)$/))) { const e = addD(t0, Math.max(1, +m[1]) - 1); return t => isDate(t.due) && t.due >= t0 && t.due <= e; }
+  if (/^(diese woche|this week)$/.test(s)) { const a0 = wkStart(t0), e = addD(a0, 6); return t => isDate(t.due) && t.due >= a0 && t.due <= e; }
+  if (/^(nächste woche|naechste woche|next week)$/.test(s)) { const a0 = addD(wkStart(t0), 7), e = addD(a0, 6); return t => isDate(t.due) && t.due >= a0 && t.due <= e; }
+  if ((m = s.match(/^(datum|fällig|faellig|due|date) ?(vor|bis|before|nach|ab|after)? ?: ?(.+)$/))) {
+    const d = fDate(m[3]); if (!d) return null; const op = m[2] || '';
+    return /vor|before/.test(op) ? t => isDate(t.due) && t.due < d : /bis/.test(op) ? t => isDate(t.due) && t.due <= d : /nach|after/.test(op) ? t => isDate(t.due) && t.due > d : /ab/.test(op) ? t => isDate(t.due) && t.due >= d : t => t.due === d;
+  }
+  if (/^(frist|deadline|mit frist)$/.test(s)) return t => isDate(t.deadline);
+  if (/^(keine frist|ohne frist|no deadline)$/.test(s)) return t => !isDate(t.deadline);
+  if ((m = s.match(/^(frist|deadline) ?(vor|bis|before|nach|after)? ?: ?(.+)$/))) { const d = fDate(m[3]); if (!d) return null; return /nach|after/.test(m[2] || '') ? t => isDate(t.deadline) && t.deadline > d : m[2] ? t => isDate(t.deadline) && t.deadline <= d : t => t.deadline === d; }
+  if ((m = s.match(/^p([1-4])$/) || s.match(/^(?:priorität|prioritaet|priority) ?([1-4])$/))) { const n = +m[1]; return t => prioOf(t) === n; }
+  if (/^(kein label|keine labels|ohne label|no labels?)$/.test(s)) return t => !labelsOf(t).length;
+  if (s[0] === '@') { const re = wild(s.slice(1)); return t => labelsOf(t).some(x => re.test(fnorm(x))); }
+  if (s.startsWith('##')) { const re = wild(s.slice(2)), ids = new Set(); for (const p of S.projects.values()) if (re.test(fnorm(p.name))) for (const x of subProjs(p.id)) ids.add(x); const inb = re.test('eingang') || re.test('inbox'); return t => ids.has(t.project) || (inb && isInbox(t)); }
+  if (s[0] === '#') { const re = wild(s.slice(1)), ids = new Set([...S.projects.values()].filter(p => re.test(fnorm(p.name))).map(p => p.id)), inb = re.test('eingang') || re.test('inbox'); return t => ids.has(t.project) || (inb && isInbox(t)); }
+  if (s[0] === '/') { const re = wild(s.slice(1)); return t => { const sc = secOf(t); return !!sc && re.test(fnorm(sc.name)); }; }
+  if (/^(eingang|inbox)$/.test(s)) return t => isInbox(t);
+  if (/^(wiederkehrend|wiederholt|recurring)$/.test(s)) return t => !!t.recur;
+  if (/^(unteraufgaben?|subtasks?)$/.test(s)) return t => !!t.parent;
+  if (/^(uhrzeit|zeit|mit uhrzeit|has time)$/.test(s)) return t => !!t.time;
+  if ((m = s.match(/^(suche|search|text) ?: ?(.+)$/))) { const q = m[2]; return t => fnorm(t.title + ' ' + (t.desc || '')).includes(q); }
+  return null;
+}
+// Ausdruck → { parts: [{ text, fn }], bad: [nicht erkannte Teile] }
+function fCompile(src) {
+  const bad = [], parts = [];
+  const split = []; let dep = 0, cur = '';
+  for (const c of String(src || '')) { if (c === '(') dep++; if (c === ')') dep = Math.max(0, dep - 1); if (c === ',' && !dep) { split.push(cur); cur = ''; } else cur += c; }
+  split.push(cur);
+  for (const part of split.map(x => x.trim()).filter(Boolean)) {
+    const tk = []; let a = '';
+    const flush = () => { if (a.trim()) tk.push({ a: a.trim() }); a = ''; };
+    for (const c of part) { if ('&|!()'.includes(c)) { flush(); tk.push({ o: c }); } else a += c; }
+    flush();
+    let i = 0;
+    const atom = () => { const x = tk[i]; if (!x) return () => false; if (x.o === '!') { i++; const f = atom(); return t => !f(t); } if (x.o === '(') { i++; const f = or(); if (tk[i]?.o === ')') i++; return f; } if (x.o) { i++; return () => false; } i++; const f = fAtom(x.a); if (f) return f; bad.push(x.a); const q = fnorm(x.a); return t => fnorm(t.title).includes(q); };
+    const and = () => { let f = atom(); while (tk[i]?.o === '&') { i++; const l = f, r = atom(); f = t => l(t) && r(t); } return f; };
+    function or() { let f = and(); while (tk[i]?.o === '|') { i++; const l = f, r = and(); f = t => l(t) || r(t); } return f; }
+    const fn = or(); parts.push({ text: part, fn });
+  }
+  return { parts, bad, any: t => parts.some(p => p.fn(t)) };
+}
+const fCount = f => { const c = fCompile(f.q); return opn().filter(c.any).length; };
+const fIco = f => `<i class="pic" style="color:${esc(okColor(f.color))}">${I.filt}</i>`;
+
+// Favoriten: Projekte (fav im Projekt), Filter (fav im Filter), Labels (eigener Eintrag in „views“)
+function favs() {
+  const op = opn(), out = [], cnt = new Map(); for (const t of op) if (!t.parent) cnt.set(t.project, (cnt.get(t.project) || 0) + 1);
+  for (const [p] of projTree()) if (p.fav) out.push({ k: 'proj', id: p.id, name: p.name, ic: pIco(p, 'hash'), n: cnt.get(p.id) || 0 });
+  for (const f of filters()) if (f.fav) out.push({ k: 'filter', id: f.id, name: f.name, ic: fIco(f), n: fCount(f) });
+  for (const x of VIEWS().filter(x => x.kind === 'label' && x.fav && typeof x.name === 'string').sort((a, b) => (a.order || 0) - (b.order || 0))) out.push({ k: 'label', id: x.name, name: x.name, ic: I.tag, n: op.filter(t => labelsOf(t).includes(x.name)).length });
+  return out;
+}
+function togFav(k, id) {
+  if (k === 'proj') { const p = S.projects.get(id); if (!p) return; const n = { ...p }; if (p.fav) delete n.fav; else n.fav = true; put('projects', n); toast(p.fav ? 'Aus Favoriten entfernt' : 'Zu Favoriten hinzugefügt'); }
+  else if (k === 'filter') { const f = S.views.get(id); if (!f) return; put('views', { ...f, fav: !f.fav }); toast(f.fav ? 'Aus Favoriten entfernt' : 'Zu Favoriten hinzugefügt'); }
+  else if (k === 'label') { const lid = labId(id), on = labFav(id); if (on) remove('views', lid); else put('views', { id: lid, kind: 'label', name: id, fav: true, order: Date.now() }); toast(on ? 'Aus Favoriten entfernt' : 'Zu Favoriten hinzugefügt'); }
+}
+const isFav = (k, id) => k === 'proj' ? !!S.projects.get(id)?.fav : k === 'filter' ? !!S.views.get(id)?.fav : k === 'label' ? labFav(id) : false;
+
+// Filter anlegen und bearbeiten
+const fdlg = $('#fdlg'); let fEdit = null;
+function fdPreview() {
+  const q = $('#fdQ').value.trim(), el = $('#fdP'); if (!q) { el.textContent = ''; el.className = 'fdp'; return; }
+  const c = fCompile(q), n = opn().filter(c.any).length;
+  el.textContent = nAuf(n) + (c.parts.length > 1 ? ' in ' + c.parts.length + ' Listen' : '') + (c.bad.length ? ' · Nicht erkannt, als Text gesucht: ' + c.bad.map(x => '„' + x + '“').join(', ') : '');
+  el.className = 'fdp' + (c.bad.length ? ' bad' : '');
+}
+function openFilter(id, q) {
+  fEdit = id ? S.views.get(id) : null;
+  $('#fdT').textContent = fEdit ? 'Filter bearbeiten' : 'Neuer Filter';
+  $('#fdN').value = fEdit ? fEdit.name : ''; $('#fdQ').value = fEdit ? fEdit.q : q || '';
+  swatches(fEdit ? okColor(fEdit.color).toLowerCase() : PAL[filters().length % PAL.length][0], '#fdSw', 'fc');
+  $('#fdFav').checked = !!fEdit?.fav; $('#fdDel').hidden = !fEdit; fdPreview();
+  document.body.classList.remove('nav'); if (mnu.matches(':popover-open')) mnu.hidePopover(); fdlg.showModal(); $(fEdit ? '#fdQ' : '#fdN').focus();
+}
+$('#fdQ').addEventListener('input', fdPreview);
+$('#fdhelp').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return; const q = $('#fdQ'); q.value = (q.value.trim() ? q.value.trim() + ' & ' : '') + b.dataset.ex; q.focus(); fdPreview(); });
+$('#fdCancel').onclick = () => fdlg.close();
+fdlg.addEventListener('click', e => { if (e.target === fdlg) fdlg.close(); });
+$('#fdf').addEventListener('submit', e => {
+  e.preventDefault(); const name = $('#fdN').value.trim().slice(0, 60), q = $('#fdQ').value.trim().slice(0, 500); if (!name || !q) return;
+  const color = okColor(fdlg.querySelector('[name=fc]:checked')?.value), fav = $('#fdFav').checked;
+  const f = fEdit ? { ...fEdit, name, q, color, fav } : { id: 'f' + uid(), kind: 'filter', name, q, color, fav, order: Date.now() };
+  put('views', f); fdlg.close(); if (!fEdit) go({ k: 'filter', id: f.id });
+});
+$('#fdDel').onclick = async () => {
+  const f = fEdit; if (!f) return; fdlg.close();
+  const before = copy(f); remove('views', f.id); if (S.view.k === 'filter' && S.view.id === f.id) go({ k: sheetMode() ? 'fl' : 'today' });
+  toast('Filter gelöscht', { label: 'Rückgängig', fn: () => put('views', before) });
+};
+
 /* ---------- Board und Kalender ---------- */
 // Board: Spalten aus Abschnitten oder Gruppen. Kalender: Monatsraster, am Handy mit Punkten und Tagesliste darunter.
 const LAYI = {
@@ -2315,7 +2486,8 @@ function boardHtml(cols, ro, base, extra = '') {
 function layoutView(v, o) {
   const t0 = today(), p = v.k === 'proj' ? S.projects.get(v.id) : null, top = v.k === 'inbox' || v.k === 'proj';
   const base = p ? { project: p.id } : v.k === 'label' ? { labels: [v.id] } : {};
-  const scope = v.k === 'today' ? t => isDate(t.due) && t.due <= t0 : v.k === 'upcoming' ? t => isDate(t.due) : v.k === 'label' ? t => labelsOf(t).includes(v.id) : p ? t => t.project === p.id : t => isInbox(t);
+  const fc = v.k === 'filter' ? fCompile(S.views.get(v.id)?.q) : null;
+  const scope = fc ? fc.any : v.k === 'today' ? t => isDate(t.due) && t.due <= t0 : v.k === 'upcoming' ? t => isDate(t.due) : v.k === 'label' ? t => labelsOf(t).includes(v.id) : p ? t => t.project === p.id : t => isInbox(t);
   if (o.layout === 'cal') {
     const ts = voFilter(all().filter(t => scope(t) && (!t.done || (o.done && isDate(t.due)))), { ...o, fDate: 'all' });
     return calHtml(ts, base, { proj: v.k !== 'proj' ? 1 : 0, par: 1 });
@@ -2331,7 +2503,8 @@ function layoutView(v, o) {
   } else if (g === 'today' || g === 'days') {
     const late = ts.filter(t => t.due < t0); if (late.length) cols.push({ k: 'late', title: 'Überfällig', ts: late, cls: 'late' });
     for (let i = 0; i < (g === 'days' ? 14 : 1); i++) { const d = addD(t0, i); cols.push({ k: d, title: g === 'today' ? 'Heute' : dayHead(d), ts: ts.filter(t => t.due === d), set: { due: d }, add: { due: d }, ro: { ...ro, noDate: 1 } }); }
-  } else if (g === 'none') cols.push({ k: 'all', title: p ? p.name : v.k === 'label' ? v.id : v.k === 'today' ? 'Heute' : 'Eingang', ts, add: v.k === 'today' ? { due: t0 } : {} });
+  } else if (g === 'none' && fc) cols = fc.parts.map((x, i) => ({ k: 'q' + i, title: fc.parts.length > 1 ? x.text : S.views.get(v.id).name, ts: ts.filter(x.fn), add: {} }));
+  else if (g === 'none') cols.push({ k: 'all', title: p ? p.name : v.k === 'label' ? v.id : v.k === 'today' ? 'Heute' : 'Eingang', ts, add: v.k === 'today' ? { due: t0 } : {} });
   else cols = voGroups(ts, g, srt).map(x => ({ k: x.k, title: x.title, ts: x.ts, set: x.def && !x.def.labels ? x.def : null, add: x.def }));
   for (const c of cols) c.ts.sort(srt);
   if (o.done) {
