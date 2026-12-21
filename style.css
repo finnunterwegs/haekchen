@@ -1094,3 +1094,11 @@ dialog,dialog#ms,dialog#pjs{background-image:var(--dbloom),var(--grain-d)}
 .ptrboot #login{background:transparent}.ptrboot #login>*{visibility:hidden}
 .ptrboot main{visibility:hidden}
 @media(prefers-reduced-motion:reduce){#ptr.go svg,.ptrboot #ptr svg{animation-duration:2.4s}}
+
+/* Angetippte und geöffnete Aufgabe unterlegen */
+.task{isolation:isolate}
+.task::after{content:"";position:absolute;inset:-1px -10px 0;border-radius:14px;background:light-dark(color-mix(in srgb,var(--acc) 11%,transparent),color-mix(in srgb,var(--acc) 19%,transparent));opacity:0;transition:opacity .3s;pointer-events:none;z-index:-1}
+.task.press::after,.task.open::after{opacity:1;transition-duration:.08s}
+.board .task::after{inset:0}
+.task.swiping::after,.task.dgsrc::after{opacity:0}
+.dghost::after{display:none}

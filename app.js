@@ -873,7 +873,9 @@ function renderTabs() {
   const key = on + today(); if ($('#tabs').dataset.k === key) return; $('#tabs').dataset.k = key;
   $('#tabs').innerHTML = tabs.map(([k, l, ic]) => `<button type="button" data-tab="${k}"${k === on ? ' class="on" aria-current="page"' : ''}>${ic}<span>${l}</span></button>`).join('');
 }
-function renderLists() { renderSide(); renderMain(); renderTabs(); }
+function renderLists() { renderSide(); renderMain(); renderTabs(); openMark(); }
+// Die geöffnete Aufgabe bleibt in der Liste unterlegt, solange ihr Fenster offen ist
+function openMark() { const l = $('#list'); for (const x of l.querySelectorAll('li.task.open')) if (x.dataset.id !== S.open) x.classList.remove('open'); if (S.open) l.querySelector(`li.task[data-id="${CSS.escape(S.open)}"]`)?.classList.add('open'); }
 function render() { renderLists(); if (S.open) (ms.open ? msFill(false) : fillDetail(false)); if (qa.open) fillQA(); if (pcd.open) pcFill(); status(); remSoon(); }
 
 /* ---------- Demnächst: Wochenleiste wie in Todoist ---------- */
@@ -1191,7 +1193,7 @@ $('#qaf').addEventListener('submit', e => {
 
 /* ---------- Details ---------- */
 const dd = $('#dd'), dTitle = $('#dTitle'), dDesc = $('#dDesc');
-function openDetail(id) { if (!S.tasks.has(id)) return; addRecentV('task:' + id); if (S.view.k === 'search' && S.view.q) addRecentQ(S.view.q); if (S.open && S.open !== id) flush('tasks/' + S.open); S.open = id; if (sheetMode() || ms.open) { msOpen(); return; } fillDetail(true); if (!dd.open) dd.showModal(); dd.querySelector('.dm').scrollTop = 0; }
+function openDetail(id) { if (!S.tasks.has(id)) return; addRecentV('task:' + id); if (S.view.k === 'search' && S.view.q) addRecentQ(S.view.q); if (S.open && S.open !== id) flush('tasks/' + S.open); S.open = id; openMark(); if (sheetMode() || ms.open) { msOpen(); return; } fillDetail(true); if (!dd.open) dd.showModal(); dd.querySelector('.dm').scrollTop = 0; }
 const cur = () => S.tasks.get(S.open);
 function fillDetail(force) {
   const t = cur(); if (!t) { if (dd.open) dd.close(); return; }
@@ -1351,7 +1353,7 @@ $('#dChk').onclick = () => { const t = cur(); if (t) toggle(t.id); };
 $('#dDel').onclick = () => { const t = cur(); if (!t) return; const id = t.id; dd.close(); delTask(id); };
 $('#dClose').onclick = () => dd.close();
 dd.addEventListener('click', e => { if (e.target === dd) dd.close(); });
-dd.addEventListener('close', () => { if (S.open) flush('tasks/' + S.open); S.open = null; });
+dd.addEventListener('close', () => { if (S.open) flush('tasks/' + S.open); S.open = null; openMark(); });
 
 /* ---------- Kommentare & Anhänge ---------- */
 const PART = 690000, MAXFILE = 20e6, fileCache = new Map();
@@ -2110,6 +2112,20 @@ const swEnd = e => {
 };
 listEl.addEventListener('pointerup', swEnd);
 listEl.addEventListener('pointercancel', swEnd);
+
+/* ---------- Antippen sichtbar machen ---------- */
+// Eine angetippte Aufgabe wird unterlegt. Am Handy mit kurzer Verzögerung, damit beim Scrollen nichts aufblitzt; ein schneller Tipp zeigt die Markierung trotzdem kurz.
+let prs = null;
+const prsOff = () => { if (!prs) return; clearTimeout(prs.t); prs.li.classList.remove('press'); prs = null; };
+listEl.addEventListener('pointerdown', e => {
+  prsOff(); if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],input,select,textarea,.fold')) return;
+  prs = { li, x: e.clientX, y: e.clientY, t: setTimeout(() => li.classList.add('press'), e.pointerType === 'mouse' ? 0 : 70) };
+});
+listEl.addEventListener('pointermove', e => { if (prs && Math.hypot(e.clientX - prs.x, e.clientY - prs.y) > 8) prsOff(); }, { passive: true });
+listEl.addEventListener('pointerup', () => { if (!prs) return; const li = prs.li; clearTimeout(prs.t); prs = null; li.classList.add('press'); setTimeout(() => li.classList.remove('press'), 320); });
+listEl.addEventListener('pointercancel', prsOff);
+$('#scroller').addEventListener('scroll', prsOff, { passive: true });
 
 /* ---------- Datums-Fenster (wie in Todoist) ---------- */
 const ds = $('#ds'); let DS = null;
@@ -3649,7 +3665,7 @@ VV?.addEventListener('resize', kbFit); VV?.addEventListener('scroll', kbFit);
 for (const d of [ms, pjs, qa]) d.addEventListener('close', kbFit);
 $('#msClose').onclick = () => msSheet.hide();
 ms.addEventListener('cancel', e => { e.preventDefault(); msSheet.hide(); });
-ms.addEventListener('close', () => { if (S.open) flush('tasks/' + S.open); S.open = null; msNoteIn.value = ''; $('#msNoteGo').hidden = !pendFile; });
+ms.addEventListener('close', () => { if (S.open) flush('tasks/' + S.open); S.open = null; openMark(); msNoteIn.value = ''; $('#msNoteGo').hidden = !pendFile; });
 
 /* ---------- Tasten & Sonstiges ---------- */
 $('#addBtn').onclick = () => openQA();
