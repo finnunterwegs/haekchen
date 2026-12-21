@@ -11,7 +11,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/obj
 # Für Apple-Chips und Intel-Macs
 for arch in arm64 x86_64; do
   swiftc -O -target "$arch-apple-macos12.0" -o "build/obj/Haekchen-$arch" main.swift \
-    -framework Cocoa -framework WebKit -framework Carbon -framework ServiceManagement
+    -framework Cocoa -framework WebKit -framework Carbon -framework ServiceManagement -framework UserNotifications
 done
 lipo -create build/obj/Haekchen-arm64 build/obj/Haekchen-x86_64 -output "$APP/Contents/MacOS/Haekchen"
 cp Info.plist "$APP/Contents/Info.plist"

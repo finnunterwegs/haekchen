@@ -50,6 +50,7 @@
    <span id="sync">Verbinde …</span>
    <button type="button" id="instBtn" hidden>Als App installieren</button>
    <button type="button" id="bkBtn">Daten sichern &amp; importieren</button>
+   <button type="button" id="rmBtn">Erinnerungen</button>
    <button type="button" id="shrBtn">Aus anderen Apps hinzufügen</button>
    <button type="button" id="outBtn">Abmelden</button>
    <span class="who" id="who"></span>
@@ -119,6 +120,7 @@
    <div class="fl"><label for="dRec"><span>Wiederholen</span></label><select id="dRec"></select>
     <label class="cbl" id="dAftL" hidden><input type="checkbox" id="dAft"><span>Ab Erledigung zählen</span></label></div>
    <div class="fl"><label for="dDl"><span>Frist</span></label><div class="dlr"><input id="dDl" type="date"><button type="button" class="clr" id="dDlX" aria-label="Frist entfernen" title="Frist entfernen" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div></div>
+   <div class="fl"><label for="dRemAdd"><span>Erinnerungen</span></label><ul class="rems" id="dRems"></ul><select id="dRemAdd" aria-label="Erinnerung hinzufügen"></select><input id="dRemAt" type="datetime-local" aria-label="Erinnerung: Datum und Uhrzeit" hidden></div>
    <label class="fl" id="dPreL" hidden><span>Vorher in „Heute“ zeigen</span><select id="dPre"></select></label>
    <label class="fl"><span>Priorität</span><select id="dPrio"><option value="1">Priorität 1</option><option value="2">Priorität 2</option><option value="3">Priorität 3</option><option value="4">Priorität 4</option></select></label>
    <div class="fl"><label for="dLab"><span>Labels</span></label><div class="labs" id="dLabs"></div><input id="dLab" class="in" type="text" placeholder="Label + Enter" list="labList" autocomplete="off" enterkeyhint="done"><datalist id="labList"></datalist></div>
@@ -229,6 +231,20 @@
   <ol><li>Diese Seite in Safari öffnen (ab macOS Sonoma).</li><li>Im Menü „Ablage“ auf „Zum Dock hinzufügen …“ klicken.</li></ol>
   <p>Danach startet Häkchen wie eine eigene App, ohne Browserleiste. In jeder installierten App meldest du dich einmal an.</p>
   <div class="row"><button type="button" class="pri" id="instClose">Verstanden</button></div>
+ </div>
+</dialog>
+
+<dialog id="rmd" aria-labelledby="rmdH">
+ <div class="pad">
+  <h3 id="rmdH">Erinnerungen</h3>
+  <p>Erinnerungen stellst du in jeder Aufgabe unter „Erinnerungen“ ein. Hier legst du fest, wie sie dich erreichen.</p>
+  <label class="fl"><span>Automatisch erinnern bei Aufgaben mit Uhrzeit</span><select id="rmAuto"></select></label>
+  <h4>Dieses Gerät</h4>
+  <p id="rmDev"></p>
+  <div class="rmb"><button type="button" class="btn" id="rmTest" hidden>Test-Mitteilung</button><button type="button" class="btn" id="rmOff" hidden>Hier ausschalten</button><button type="button" class="pri" id="rmOn" hidden>Push einschalten</button></div>
+  <h4>Erinnerungs-Dienst</h4>
+  <p id="rmSrv"></p>
+  <div class="row"><button type="button" class="pri" id="rmClose">Fertig</button></div>
  </div>
 </dialog>
 

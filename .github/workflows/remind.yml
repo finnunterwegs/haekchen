@@ -1,0 +1,55 @@
+name: Erinnerungen
+
+# Schickt fällige Erinnerungen als Push an iPhone, iPad und andere Geräte.
+# Läuft nur, wenn das Repository-Secret FIREBASE_SA hinterlegt ist (siehe README).
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+    # Einmal pro Woche: Zeitplan aktiv halten (GitHub schaltet ihn sonst nach 60 Tagen ohne Commits ab)
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: erinnerungen
+  cancel-in-progress: false
+
+jobs:
+  senden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Eingerichtet?
+        id: chk
+        env:
+          SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          if [ -n "$SA" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Das Secret FIREBASE_SA fehlt noch. Nichts zu tun."; fi
+      - uses: actions/checkout@v5
+        if: steps.chk.outputs.ok
+        with:
+          sparse-checkout: .github/remind
+      - uses: actions/setup-node@v4
+        if: steps.chk.outputs.ok
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .github/remind/package-lock.json
+      - name: Abhängigkeiten
+        if: steps.chk.outputs.ok
+        working-directory: .github/remind
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Erinnerungen senden
+        if: steps.chk.outputs.ok
+        working-directory: .github/remind
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: node send.mjs
+      - name: Zeitplan aktiv halten
+        if: steps.chk.outputs.ok && (github.event.schedule == '23 4 * * 1' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/remind.yml/enable"

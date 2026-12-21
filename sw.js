@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien für den Offline-Betrieb vor.
 // Online wird immer zuerst die neueste Version geladen, offline die zuletzt gespeicherte.
-const CACHE = 'haekchen-v8';
+const CACHE = 'haekchen-v9';
 const FILES = ['./', './index.html', './style.css', './app.js', './config.js', './vendor/firebase.js', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon.svg'];
 
 self.addEventListener('install', e => {
@@ -24,5 +24,20 @@ self.addEventListener('fetch', e => {
     } catch {}
     const hit = await cache.match(key, { ignoreSearch: true });
     return hit || net;
+  })());
+});
+
+// Erinnerungen vom Erinnerungs-Dienst (Web-Push)
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Häkchen', { body: d.body || '', tag: d.tag || undefined, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './#today' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './#today', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const cs = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of cs) if (c.url.startsWith(self.registration.scope)) { await c.focus(); return; }
+    await clients.openWindow(url);
   })());
 });

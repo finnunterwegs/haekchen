@@ -57,6 +57,25 @@ Bedienung:
 - *Beim Anmelden öffnen* (ab macOS 13) startet Häkchen automatisch mit dem Mac.
 - Das Pop-up lädt die Web-App von GitHub Pages. Beim ersten Öffnen braucht es deshalb Internet.
 
+## Erinnerungen auf dem iPhone
+
+Erinnerungen stellst du in einer Aufgabe ein, zum Beispiel „30 Minuten vorher“ oder eine feste Zeit. Bei offener App zeigt Häkchen sie direkt an, die Mac-App über die Mitteilungen von macOS. Damit sie auf dem iPhone auch bei geschlossener App ankommen, schickt ein kleiner Dienst sie als Push. Er läuft kostenlos als GitHub Action etwa alle 5 Minuten. GitHub startet sie oft ein paar Minuten später, Erinnerungen kommen also nicht auf die Minute genau.
+
+Einmalig einrichten:
+
+1. In der [Firebase-Konsole](https://console.firebase.google.com/) das Projekt öffnen → Zahnrad → **Projekteinstellungen** → **Dienstkonten** → **Neuen privaten Schlüssel generieren**. Eine JSON-Datei wird heruntergeladen.
+2. Auf GitHub im Repository **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Name: `FIREBASE_SA`, Wert: der ganze Inhalt der JSON-Datei.
+3. Die JSON-Datei danach löschen. Sie gibt vollen Zugriff auf das Firebase-Projekt und gehört nirgendwo sonst hin, auch nicht in einen Chat.
+4. Unter **Actions** → **Erinnerungen** → **Run workflow** einmal starten. Sonst startet er innerhalb weniger Minuten von selbst.
+5. Auf dem iPhone Häkchen über das Symbol auf dem Home-Bildschirm öffnen → **Durchsuchen** → **Erinnerungen** → **Push einschalten** und Mitteilungen erlauben.
+
+Gut zu wissen:
+
+- Der Dienst liest nur die Liste der nächsten Erinnerungen (Titel, Datum, Projekt) und die Push-Adressen deiner Geräte. Diese Liste schreibt die App nur, wenn mindestens ein Gerät Push eingeschaltet hat.
+- Kosten: GitHub Actions ist für öffentliche Repositorys kostenlos. In Firebase sind es etwa 600 Lesezugriffe am Tag, das Gratis-Kontingent erlaubt 50.000.
+- GitHub pausiert geplante Abläufe in öffentlichen Repositorys nach 60 Tagen ohne Änderungen. Der Dienst hält sich deshalb einmal pro Woche selbst aktiv. Falls er doch pausiert: **Actions** → **Erinnerungen** → **Enable workflow**.
+- Ausschalten: das Secret `FIREBASE_SA` löschen.
+
 ## Tastenkürzel
 
 `Q` neue Aufgabe · `/` suchen · `H` heute · `E` Eingang · `D` demnächst · `Esc` schließen · `Cmd`+`Enter` in der Beschreibung speichert.

@@ -4,6 +4,7 @@ import Cocoa
 import WebKit
 import Carbon.HIToolbox
 import ServiceManagement
+import UserNotifications
 
 // Adresse der Web-App. Ändern mit: defaults write app.haekchen.mac url "https://…/"
 let defaultURL = "https://finnunterwegs.github.io/haekchen/"
@@ -118,6 +119,63 @@ final class NetProxy: NSObject, WKScriptMessageHandlerWithReply, URLSessionTaskD
     }
 }
 
+// Erinnerungen: Die Web-App schickt die nächsten Termine, macOS zeigt sie als Mitteilung,
+// auch wenn Fenster und Pop-up geschlossen sind.
+final class Reminders: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate {
+    static let shared = Reminders()
+    var last = ""
+    var onOpen: (() -> Void)?
+
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.host == baseURL.host,
+              let list = m.body as? [[String: Any]] else { return }
+        schedule(list)
+    }
+
+    func schedule(_ list: [[String: Any]]) {
+        let now = Date()
+        var items: [(id: String, date: Date, title: String, body: String)] = []
+        for d in list {
+            guard let k = d["k"] as? String, let at = (d["at"] as? NSNumber)?.doubleValue, let t = d["t"] as? String else { continue }
+            let date = Date(timeIntervalSince1970: at / 1000)
+            if date > now { items.append((String(k.prefix(200)), date, String(t.prefix(300)), String((d["b"] as? String ?? "").prefix(300)))) }
+            if items.count >= 60 { break }
+        }
+        let key = items.map { "\($0.id)|\($0.date.timeIntervalSince1970)|\($0.title)|\($0.body)" }.joined(separator: "\n")
+        if key == last { return }
+        last = key
+        let c = UNUserNotificationCenter.current()
+        c.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+            guard ok else { return }
+            c.getPendingNotificationRequests { reqs in
+                c.removePendingNotificationRequests(withIdentifiers: reqs.map(\.identifier).filter { $0.hasPrefix("hk.") })
+                for it in items {
+                    let content = UNMutableNotificationContent()
+                    content.title = it.title
+                    content.body = it.body
+                    content.sound = .default
+                    let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: it.date)
+                    c.add(UNNotificationRequest(identifier: "hk." + it.id, content: content,
+                                                trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+                }
+            }
+        }
+    }
+
+    // Auch zeigen, wenn Häkchen gerade vorne ist
+    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
+                                withCompletionHandler h: @escaping (UNNotificationPresentationOptions) -> Void) {
+        h([.banner, .sound])
+    }
+
+    // Klick auf die Mitteilung öffnet das Fenster
+    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse,
+                                withCompletionHandler h: @escaping () -> Void) {
+        DispatchQueue.main.async { self.onOpen?() }
+        h()
+    }
+}
+
 // MARK: - App
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
@@ -133,6 +191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var prevApp: NSRunningApplication?
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        UNUserNotificationCenter.current().delegate = Reminders.shared
+        Reminders.shared.onOpen = { [weak self] in self?.showMain() }
         buildMainMenu()
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let b = status.button {
@@ -164,6 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         cfg.applicationNameForUserAgent = "Version/17.0 Safari/605.1.15 HaekchenMac/1.0"
         cfg.userContentController.add(MessageProxy(self), name: "haekchen")
         cfg.userContentController.addScriptMessageHandler(NetProxy.shared, contentWorld: .page, name: "net")
+        cfg.userContentController.add(Reminders.shared, name: "rem")
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = self
         wv.uiDelegate = self

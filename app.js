@@ -101,6 +101,7 @@ const I = {
   imp: sv('<path d="M12 3v10M8 9.5l4 4 4-4"/><path d="M4 14v4a2 2 0 002 2h12a2 2 0 002-2v-4"/>'),
   target: sv('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
   share: sv('<path d="M12 15V3.5M8 7.5l4-4 4 4"/><path d="M8 11H6.5A1.5 1.5 0 005 12.5v7A1.5 1.5 0 006.5 21h11a1.5 1.5 0 001.5-1.5v-7a1.5 1.5 0 00-1.5-1.5H16"/>'),
+  bell: sv('<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/>'),
   eye: sv('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>')
 };
 const todayIcon = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><text x="12" y="17.2" text-anchor="middle" font-size="9.5" font-weight="600" fill="currentColor" font-family="-apple-system,system-ui,sans-serif">${d}</text></svg>`;
@@ -295,6 +296,7 @@ function connect(u) {
       render();
     }, e => { clearTimeout(timer); S.loaded = true; fail(e); render(); }));
   }
+  unsubs.push(fb.onSnapshot(fb.doc(fs, 'users', u.uid, 'meta', 'push'), snap => { PUSH.doc = snap.data() || {}; if (rmd.open) remDlgFill(); remSoon(); }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(arcIdxRef(), snap => {
     const d = snap.data(); ARC.idx = d && d.chunks && typeof d.chunks === 'object' ? d.chunks : {}; ARC.idxReady = true;
     if (ARC.loaded || needsArc()) loadArchive(); else rebuildArc();
@@ -305,6 +307,7 @@ function connect(u) {
 function disconnect() {
   for (const k of [...dirty]) flush(k);
   unsubs.forEach(f => f()); unsubs = []; resetArc();
+  PUSH.doc = {}; REM.list = []; if (NATIVE && !QUICK && REM.nkey !== '[]') { REM.nkey = '[]'; try { window.webkit?.messageHandlers?.rem?.postMessage([]); } catch {} }
   S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); bump();
   if ($('#dd').open) $('#dd').close();
 }
@@ -440,6 +443,7 @@ function row(t, o = {}) {
   if (isDate(t.due) && !o.noDate) meta.push(`<span class="due ${dc}">${I.cal}${esc(dueLabel(t.due))}${t.time ? ' ' + esc(t.time) : ''}${t.recur ? I.rep : ''}</span>`);
   else if (o.noDate && (t.time || t.recur)) meta.push(`<span class="due">${t.time ? I.clock + esc(t.time) : ''}${t.recur ? I.rep + esc(recText(t.recur, t.due)) : ''}</span>`);
   if (isDate(t.deadline) && !t.done) { const m = diff(today(), t.deadline); meta.push(`<span class="dl${m < 0 ? ' late' : m <= 1 ? ' soon' : ''}" title="Frist: ${esc(longD(t.deadline))}">${I.target}${esc(dueLabel(t.deadline))}</span>`); }
+  if (!t.done && (t.rem || t.time) && effRems(t).some(r => (remMs(t, r) || 0) > Date.now())) meta.push(`<span class="bell" title="Erinnerung">${I.bell}</span>`);
   if (ks.length) meta.push(`<span title="Unteraufgaben">${I.sub}${kd}/${ks.length}</span>`);
   if (o.par && t.parent && anyTask(t.parent)) meta.push(`<span>${I.sub}${esc(anyTask(t.parent).title)}</span>`);
   for (const l of labelsOf(t)) meta.push(`<span>${I.tag}${esc(l)}</span>`);
@@ -542,7 +546,7 @@ function renderMain() {
     const lc = new Map(); for (const t of op) for (const l of labelsOf(t)) lc.set(l, (lc.get(l) || 0) + 1);
     if (lc.size) h += `<section class="grp"><h2>Labels</h2><ul class="blist">${[...lc.keys()].sort((a, b) => a.localeCompare(b, 'de')).map(l => nv('label', esc(l), I.tag, lc.get(l), l)).join('')}</ul></section>`;
     const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
-    h += `<section class="grp"><h2>Konto</h2><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}${act('out', I.out, 'Abmelden')}</ul><p class="bfoot"><span id="bsync"></span><br>${esc(S.email || '')}</p></section>`;
+    h += `<section class="grp"><h2>Konto</h2><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}${act('out', I.out, 'Abmelden')}</ul><p class="bfoot"><span id="bsync"></span><br>${esc(S.email || '')}</p></section>`;
   } else if (v.k === 'done') {
     title = 'Erledigt'; loadArchive();
     const pf = S.doneProj && (S.doneProj === 'inbox' || S.projects.has(S.doneProj)) ? S.doneProj : '', inP = pf ? (pf === 'inbox' ? new Set(['inbox']) : subProjs(pf)) : null;
@@ -584,7 +588,7 @@ function renderTabs() {
   $('#tabs').innerHTML = tabs.map(([k, l, ic]) => `<button type="button" data-tab="${k}"${k === on ? ' class="on" aria-current="page"' : ''}>${ic}<span>${l}</span></button>`).join('');
 }
 function renderLists() { renderSide(); renderMain(); renderTabs(); }
-function render() { renderLists(); if (S.open) fillDetail(false); if (qa.open) fillQA(); status(); }
+function render() { renderLists(); if (S.open) fillDetail(false); if (qa.open) fillQA(); status(); remSoon(); }
 
 /* ---------- Navigation ---------- */
 const hashOf = v => v.k === 'proj' ? 'p-' + v.id : ['inbox', 'today', 'upcoming', 'done', 'browse'].includes(v.k) ? v.k : '';
@@ -648,6 +652,7 @@ $('#list').addEventListener('click', e => {
   if (act === 'bk') { $('#bkBtn').click(); return; }
   if (act === 'td') { tdOpen(); return; }
   if (act === 'shr') { openShare(); return; }
+  if (act === 'rm') { openRemDlg(); return; }
   if (act === 'inst') { $('#instBtn').click(); return; }
   if (act === 'out') { $('#outBtn').click(); return; }
   if (act === 'sfold') { LS.set('fold.s.' + a.dataset.sid, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
@@ -750,7 +755,7 @@ function fillDetail(force) {
   $('#dSubs').innerHTML = kids(t.id).sort(ord).map(k => `<li class="task${k.done ? ' done' : ''}" data-id="${esc(k.id)}"><button class="chk p${prioOf(k)}" type="button" data-sub="toggle" aria-label="Erledigen: ${esc(k.title)}">${I.check}</button><div class="tb" role="button" tabindex="0" data-sub="open"><div class="tt">${esc(k.title)}</div>${isDate(k.due) ? `<div class="meta"><span>${I.cal}${esc(dueLabel(k.due))}</span></div>` : ''}</div><button class="del" type="button" data-sub="del" aria-label="Unteraufgabe löschen">${I.x}</button></li>`).join('');
   $('#dLabs').innerHTML = labelsOf(t).map(l => `<button type="button" data-lab="${esc(l)}" aria-label="Label ${esc(l)} entfernen">${esc(l)}${I.x}</button>`).join('');
   const f = ms => { const d = new Date(ms); return d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); };
-  fillNotes(t);
+  fillNotes(t); fillRems(t);
   $('#dMeta').textContent = [t.created ? 'Erstellt am ' + f(t.created) : '', t.done && t.doneAt ? 'Erledigt am ' + f(t.doneAt) : '', t.recur && t.lastDone ? 'Zuletzt erledigt am ' + f(t.lastDone) : ''].filter(Boolean).join(' · ');
 }
 const upd = (f, later) => { const t = cur(); if (t) put('tasks', { ...t, ...f }, later); };
@@ -982,7 +987,7 @@ $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(a
 $('#bkFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#bkIn').value = await f.text(); };
 function normT(o) {
   if (!o || typeof o.title !== 'string' || !o.title.trim()) return null;
-  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, deadline: isDate(o.deadline) ? o.deadline : null, ...(okPre(o.pre) ? { pre: o.pre } : {}), notes: normNotes(o.notes) };
+  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, deadline: isDate(o.deadline) ? o.deadline : null, ...(okPre(o.pre) ? { pre: o.pre } : {}), ...(remsOf(o).length ? { rem: remsOf(o).map(r => r.at ? { id: r.id, at: r.at } : { id: r.id, min: r.min }) } : {}), notes: normNotes(o.notes) };
 }
 function normP(o) {
   if (!o || typeof o.name !== 'string' || !o.name.trim() || !okId(o.id)) return null;
@@ -1826,6 +1831,136 @@ document.addEventListener('touchmove', e => { if (dg) e.preventDefault(); }, { p
 document.addEventListener('contextmenu', e => { if (dg || (dgP && !dgP.mouse)) e.preventDefault(); });
 addEventListener('keydown', e => { if (dg && e.key === 'Escape') { e.preventDefault(); dgEnd(false); } }, true);
 listEl.addEventListener('click', e => { if (Date.now() - dgAt < 400) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
+/* ---------- Erinnerungen ---------- */
+// Eine Erinnerung ist {id, min} (Minuten vor dem Datum, ohne Uhrzeit ab 9 Uhr) oder {id, at} (feste Zeit).
+// Wege: Toast und Mitteilung bei offener App, macOS-Mitteilungen in der Mac-App,
+// Push über den Erinnerungs-Dienst (GitHub Action, siehe README) auch bei geschlossener App.
+const REMS = [[0, 'Zur Fälligkeit'], [10, '10 Minuten vorher'], [30, '30 Minuten vorher'], [60, '1 Stunde vorher'], [120, '2 Stunden vorher'], [1440, '1 Tag vorher'], [2880, '2 Tage vorher'], [10080, '1 Woche vorher']];
+const AT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const okRem = r => r && okId(r.id) && ((Number.isInteger(r.min) && r.min >= 0 && r.min <= 43200) || (typeof r.at === 'string' && AT_RE.test(r.at)));
+const remsOf = t => Array.isArray(t?.rem) ? t.rem.filter(okRem).slice(0, 10) : [];
+const localMs = (d, hm) => { const [y, m, x] = d.split('-').map(Number), [h, mi] = (hm || '09:00').split(':').map(Number); return new Date(y, m - 1, x, h, mi).getTime(); };
+const remMs = (t, r) => r.at ? localMs(r.at.slice(0, 10), r.at.slice(11)) : isDate(t.due) ? localMs(t.due, t.time) - r.min * 60000 : null;
+const remLabel = (t, r) => r.at ? '' : (REMS.find(x => x[0] === r.min) || [0, r.min + ' Minuten vorher'])[1] + (r.min === 0 && !t.time ? ' (9 Uhr)' : '');
+const PUSH = { doc: {} };
+// Automatische Erinnerung für Aufgaben mit Uhrzeit (gilt auf allen Geräten, steht im Push-Dokument)
+const autoMin = () => Number.isInteger(PUSH.doc?.auto) && PUSH.doc.auto >= 0 ? PUSH.doc.auto : null;
+const effRems = t => { const rs = remsOf(t); if (rs.length || !t.time || !isDate(t.due) || autoMin() == null) return rs; return [{ id: 'auto', min: autoMin(), auto: true }]; };
+const remBody = t => [isDate(t.due) ? longD(t.due) + (t.time ? ', ' + t.time : '') : '', isInbox(t) ? '' : P(t.project).name].filter(Boolean).join(' · ');
+function remList() {
+  const now = Date.now(), out = [];
+  for (const t of opn()) for (const r of effRems(t)) {
+    const at = remMs(t, r);
+    if (at && at > now - 36e5 && at < now + 35 * 864e5) out.push({ k: t.id + '.' + r.id + '.' + at, at, t: String(t.title).slice(0, 200), b: remBody(t) });
+  }
+  return out.sort((a, b) => a.at - b.at).slice(0, 200);
+}
+const pushRef = () => fb.doc(fs, 'users', S.uid, 'meta', 'push');
+const remRef = () => fb.doc(fs, 'users', S.uid, 'meta', 'rem');
+const hashStr = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return h.toString(36) + s.length; };
+const REM = { list: [], nkey: '', tick: Date.now(), n: 0 };
+let remT = 0;
+const remSoon = () => { clearTimeout(remT); remT = setTimeout(remSync, 1500); };
+function remSync(force) {
+  if (!S.uid || !S.loaded || !fs) return;
+  REM.list = remList(); const key = JSON.stringify(REM.list);
+  if (NATIVE && !QUICK && key !== REM.nkey) { REM.nkey = key; try { window.webkit?.messageHandlers?.rem?.postMessage(REM.list); } catch {} }
+  // Für den Push-Dienst nur schreiben, wenn ein Gerät Push eingeschaltet hat und sich etwas geändert hat
+  const lk = 'remKey.' + S.uid, h = hashStr(key);
+  if (Object.keys(PUSH.doc?.subs || {}).length && (force === true || LS.get(lk, '') !== h)) { LS.set(lk, h); fb.setDoc(remRef(), { list: REM.list, at: Date.now() }).catch(fail); }
+}
+async function remFire(x) {
+  toast('Erinnerung: ' + x.t);
+  if (NATIVE || !('Notification' in window) || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+  try { const reg = await navigator.serviceWorker.getRegistration(); await reg?.showNotification(x.t, { body: x.b, tag: x.k, icon: 'icons/icon-192.png', data: { url: './#today' } }); } catch {}
+}
+setInterval(() => {
+  const now = Date.now(); for (const x of REM.list) if (x.at > REM.tick && x.at <= now) remFire(x);
+  REM.tick = now; if (++REM.n % 40 === 0) remSync();
+}, 15000);
+
+// Erinnerungen in den Details
+function fillRems(t) {
+  const now = Date.now(), rs = effRems(t);
+  $('#dRems').innerHTML = rs.map(r => { const ms = remMs(t, r), l = remLabel(t, r); return `<li data-rid="${esc(r.id)}"${ms && ms < now ? ' class="past"' : ''}>${I.bell}<span>${l ? esc(l) + '<i>' + esc(ms ? fmtAt(ms) : 'braucht ein Datum') + '</i>' : esc(ms ? fmtAt(ms) : '')}${r.auto ? '<i>automatisch</i>' : ''}</span>${r.auto ? '' : `<button type="button" class="del" aria-label="Erinnerung löschen" title="Erinnerung löschen">${I.x}</button>`}</li>`; }).join('');
+  if (document.activeElement !== $('#dRemAdd')) $('#dRemAdd').innerHTML = '<option value="">Erinnerung hinzufügen …</option>' + (isDate(t.due) ? REMS.map(([m, l]) => `<option value="${m}">${esc(l)}${m === 0 && !t.time ? ' (9 Uhr)' : ''}</option>`).join('') : '') + '<option value="at">Datum und Uhrzeit wählen …</option>';
+  $('#dRemAt').hidden = true;
+}
+const addRem = r => { const t = cur(); if (!t) return; const rs = remsOf(t); if (rs.some(x => (r.at && x.at === r.at) || (r.min != null && x.min === r.min))) return; put('tasks', { ...t, rem: [...rs, { id: 'r' + uid(), ...r }].slice(0, 10) }); remHint(); };
+$('#dRemAdd').addEventListener('change', e => {
+  const v = e.target.value, t = cur(); e.target.value = ''; if (!v || !t) return;
+  if (v !== 'at') { addRem({ min: +v }); return; }
+  const inp = $('#dRemAt'), d0 = new Date(Date.now() + 36e5);
+  inp.value = isDate(t.due) && localMs(t.due, t.time) > Date.now() ? t.due + 'T' + (t.time || '09:00') : ymd(d0) + 'T' + pad(d0.getHours()) + ':00';
+  inp.hidden = false; inp.focus(); try { inp.showPicker(); } catch {}
+});
+$('#dRemAt').addEventListener('change', e => { const v = e.target.value; if (AT_RE.test(v)) { addRem({ at: v }); e.target.hidden = true; } });
+$('#dRems').addEventListener('click', e => { const b = e.target.closest('.del'), li = e.target.closest('[data-rid]'), t = cur(); if (!b || !li || !t) return; put('tasks', { ...t, rem: remsOf(t).filter(r => r.id !== li.dataset.rid) }); });
+// Einmaliger Hinweis, wenn Erinnerungen dieses Gerät noch nicht erreichen
+function remHint() {
+  if (NATIVE || LS.get('remHint', false)) return; LS.set('remHint', true);
+  if (!pushHere()) toast('Erinnerung gespeichert. Unter „Erinnerungen“ schaltest du Push ein, dann kommt sie auch bei geschlossener App.', { label: 'Einrichten', fn: openRemDlg });
+}
+
+// Einstellungen und Push auf diesem Gerät
+const rmd = $('#rmd');
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && location.protocol === 'https:';
+const pushHere = () => { const h = LS.get('pushH', ''); return !!h && !!PUSH.doc?.subs?.[h] && 'Notification' in window && Notification.permission === 'granted'; };
+const devName = () => /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) || isIOS() ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android' : /Mac/.test(navigator.userAgent) ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'Windows' : 'Gerät';
+const b64u = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+const agoTxt = ms => { const m = Math.round((Date.now() - ms) / 6e4); return m < 1 ? 'gerade eben' : m < 60 ? 'vor ' + m + ' Min.' : m < 1440 ? 'vor ' + Math.round(m / 60) + ' Std.' : 'vor ' + Math.round(m / 1440) + (Math.round(m / 1440) === 1 ? ' Tag' : ' Tagen'); };
+function remDlgFill() {
+  const d = PUSH.doc || {}, a = autoMin();
+  $('#rmAuto').innerHTML = `<option value=""${a == null ? ' selected' : ''}>Nein</option>` + REMS.slice(0, 5).map(([m, l]) => `<option value="${m}"${m === a ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  const subs = Object.values(d.subs || {}), on = pushHere(), perm = 'Notification' in window ? Notification.permission : 'none';
+  let dev, can = false;
+  if (NATIVE) dev = 'Die Mac-App zeigt Erinnerungen als Mitteilung von macOS, auch wenn das Fenster zu ist. Beim ersten Mal fragt macOS, ob Häkchen Mitteilungen senden darf.';
+  else if (isIOS() && !standalone) dev = 'Auf dem iPhone und iPad kommen Erinnerungen nur in der installierten App. Öffne Häkchen über das Symbol auf dem Home-Bildschirm und schalte sie dort ein.';
+  else if (!pushOK()) dev = 'Dieser Browser kann keine Push-Mitteilungen. Hier kommen Erinnerungen nur, solange Häkchen offen ist.';
+  else if (perm === 'denied') dev = 'Mitteilungen sind für Häkchen blockiert. Erlaube sie in den Einstellungen des Geräts' + (isIOS() ? ' (Einstellungen → Mitteilungen → Häkchen).' : ' oder des Browsers.');
+  else if (on) dev = 'Eingeschaltet. Erinnerungen kommen auch, wenn Häkchen geschlossen ist.';
+  else { can = true; dev = d.vapid ? 'Noch aus. Schalte Push ein, dann kommen Erinnerungen auch bei geschlossener App.' : 'Noch aus. Du kannst Mitteilungen schon erlauben. Bei geschlossener App kommen sie aber erst, wenn der Erinnerungs-Dienst läuft.'; }
+  $('#rmDev').textContent = dev;
+  $('#rmOn').hidden = !can; $('#rmOn').textContent = d.vapid ? 'Push einschalten' : 'Mitteilungen erlauben';
+  $('#rmOff').hidden = NATIVE || !on; $('#rmTest').hidden = !NATIVE && !(pushOK() && perm === 'granted');
+  $('#rmSrv').innerHTML = d.vapid
+    ? esc('Läuft' + (d.seen ? ' (zuletzt aktiv ' + agoTxt(d.seen) + ')' : '') + '. Er schaut etwa alle 5 bis 15 Minuten nach fälligen Erinnerungen. ' + (subs.length ? 'Eingeschaltet auf: ' + subs.map(s => s.dev || 'Gerät').join(', ') + '.' : 'Noch auf keinem Gerät eingeschaltet.'))
+    : 'Noch nicht eingerichtet. Ohne ihn erinnert Häkchen nur bei offener App und in der Mac-App. So richtest du ihn ein: <a href="https://github.com/finnunterwegs/haekchen#erinnerungen-auf-dem-iphone" target="_blank" rel="noopener">Anleitung</a> (einmalig, etwa 5 Minuten).';
+}
+function openRemDlg() { remDlgFill(); document.body.classList.remove('nav'); if (!rmd.open) rmd.showModal(); }
+$('#rmBtn').onclick = openRemDlg;
+$('#rmClose').onclick = () => rmd.close();
+rmd.addEventListener('click', e => { if (e.target === rmd) rmd.close(); });
+$('#rmAuto').addEventListener('change', e => { const v = e.target.value; fb.setDoc(pushRef(), { auto: v === '' ? fb.deleteField() : +v }, { merge: true }).catch(fail); PUSH.doc = { ...PUSH.doc, auto: v === '' ? undefined : +v }; remSync(true); render(); });
+$('#rmOn').onclick = async () => {
+  const b = $('#rmOn'); b.disabled = true;
+  try {
+    if (await Notification.requestPermission() !== 'granted') return;
+    const v = PUSH.doc?.vapid; if (!v) { toast('Mitteilungen erlaubt'); return; }
+    const reg = await navigator.serviceWorker.ready, key = b64u(v);
+    let sub = await reg.pushManager.getSubscription();
+    const cur0 = sub?.options?.applicationServerKey; if (sub && (!cur0 || new Uint8Array(cur0).join() !== key.join())) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON(), h = 'd' + hashStr(j.endpoint);
+    await fb.setDoc(pushRef(), { subs: { [h]: { endpoint: j.endpoint, keys: j.keys, at: Date.now(), dev: devName() } } }, { merge: true });
+    LS.set('pushH', h); PUSH.doc = { ...PUSH.doc, subs: { ...(PUSH.doc.subs || {}), [h]: { dev: devName() } } }; remSync(true);
+    toast('Erinnerungen auf diesem Gerät eingeschaltet');
+  } catch (e) { console.error(e); toast('Das hat nicht geklappt. Versuch es gleich noch einmal.'); }
+  finally { b.disabled = false; remDlgFill(); }
+};
+$('#rmOff').onclick = async () => {
+  const h = LS.get('pushH', '');
+  try { const reg = await navigator.serviceWorker.ready; await (await reg.pushManager.getSubscription())?.unsubscribe(); } catch {}
+  if (h) { await fb.setDoc(pushRef(), { subs: { [h]: fb.deleteField() } }, { merge: true }).catch(fail); LS.set('pushH', ''); }
+  toast('Erinnerungen auf diesem Gerät ausgeschaltet'); remDlgFill();
+};
+$('#rmTest').onclick = async () => {
+  const x = { k: 'test.' + Date.now(), at: Date.now() + 5000, t: 'Test-Erinnerung von Häkchen', b: 'So sehen Erinnerungen aus.' };
+  if (NATIVE) { try { window.webkit?.messageHandlers?.rem?.postMessage([...REM.list, x]); REM.nkey = ''; } catch {} toast('Kommt in 5 Sekunden'); setTimeout(remSync, 8000); return; }
+  try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(x.t, { body: x.b, tag: x.k, icon: 'icons/icon-192.png' }); } catch { toast('Mitteilung ging nicht'); }
+};
 
 /* ---------- Installation ---------- */
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;

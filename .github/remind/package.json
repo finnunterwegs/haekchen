@@ -1,0 +1,10 @@
+{
+  "name": "haekchen-remind",
+  "private": true,
+  "type": "module",
+  "description": "Schickt Erinnerungen von Häkchen als Web-Push",
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "web-push": "^3.6.7"
+  }
+}
