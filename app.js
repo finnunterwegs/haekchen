@@ -1087,8 +1087,9 @@ async function tdFetch() {
   tdLog('Verbinde mit Todoist …');
   let synced = false;
   try {
-    const s = await tdReq('sync', null, new URLSearchParams({ sync_token: '*', resource_types: JSON.stringify(['user', 'notes', 'project_notes']) }).toString());
+    const s = await tdReq('sync', null, new URLSearchParams({ sync_token: '*', resource_types: JSON.stringify(['user', 'notes', 'project_notes', 'reminders']) }).toString());
     D.user = s?.user || null; for (const c of s?.notes || []) addC(c); for (const c of s?.project_notes || []) addC(c); synced = Array.isArray(s?.notes);
+    D.rem = new Map(); for (const r of s?.reminders || []) { const x = tdRem(r); if (x && r.item_id) { const a = D.rem.get(String(r.item_id)) || []; if (a.length < 10) a.push(x); D.rem.set(String(r.item_id), a); } }
   } catch (e) { soft(e); if (e.code === 'denied') throw new TdErr('auth', 403); }
   if (!D.user) D.user = await tdReq('user');
 
@@ -1185,6 +1186,14 @@ function tdNote(c) {
   o.text = text.slice(0, 15000);
   return normNotes([o])[0] || null;
 }
+// Todoist-Erinnerung: relativ (Minuten vorher) oder fest; Orts-Erinnerungen gibt es hier nicht
+function tdRem(r) {
+  if (!r || r.is_deleted) return null;
+  if (r.type === 'relative' && Number.isInteger(+r.minute_offset) && +r.minute_offset >= 0 && +r.minute_offset <= 43200) return { id: 'r' + r.id, min: +r.minute_offset };
+  const d = String(r.due?.date || ''); if (r.type !== 'absolute' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(d)) return null;
+  if (/Z$/.test(d)) { const x = new Date(d); if (isNaN(x)) return null; return { id: 'r' + r.id, at: ymd(x) + 'T' + pad(x.getHours()) + ':' + pad(x.getMinutes()) }; }
+  return { id: 'r' + r.id, at: d.slice(0, 16) };
+}
 function tdPlan(D) {
   const TP = new Map(D.projects.map(p => [p.id, p])), inboxId = D.projects.find(p => p.inbox_project || p.is_inbox_project)?.id;
   const pid = id => !id || id === inboxId ? 'inbox' : id, warn = [];
@@ -1192,7 +1201,7 @@ function tdPlan(D) {
   const map = (t, done) => {
     const { due, time } = tdDue(t.due); let recur = null;
     if (!done && t.due?.is_recurring) { recur = tdRecur(t.due.string, due); if (!recur) warn.push('„' + t.due.string + '“ bei „' + t.content + '“'); }
-    return normT({ id: t.id, title: String(t.content || '').trim() || 'Ohne Titel', desc: t.description || '', project: pid(t.project_id), section: t.section_id || null, prio: 5 - ([1, 2, 3, 4].includes(t.priority) ? t.priority : 1), due, time, recur, labels: t.labels || [], done, doneAt: done ? Date.parse(t.completed_at) || Date.now() : null, parent: t.parent_id || null, order: 1600000000000 + (+t.child_order || 0) * 10, created: Date.parse(t.added_at) || null, deadline: t.deadline?.date || null });
+    return normT({ id: t.id, title: String(t.content || '').trim() || 'Ohne Titel', desc: t.description || '', project: pid(t.project_id), section: t.section_id || null, prio: 5 - ([1, 2, 3, 4].includes(t.priority) ? t.priority : 1), due, time, recur, labels: t.labels || [], done, doneAt: done ? Date.parse(t.completed_at) || Date.now() : null, parent: t.parent_id || null, order: 1600000000000 + (+t.child_order || 0) * 10, created: Date.parse(t.added_at) || null, deadline: t.deadline?.date || null, rem: done ? null : D.rem?.get(String(t.id)) || null });
   };
   const known = id => S.tasks.has(id) || ARC.tasks.has(id);
   const doneNew = [], doneHave = [], check = [], openNew = [], fill = [];
@@ -1204,7 +1213,7 @@ function tdPlan(D) {
   for (const t of D.tasks) {
     const live = S.tasks.get(t.id);
     if (!known(t.id)) { const o = map(t, false); if (o) openNew.push(o); continue; }
-    if (live && !live.done) { const x = {}; if (t.deadline?.date && isDate(t.deadline.date) && !live.deadline) x.deadline = t.deadline.date; if (t.description && !live.desc) x.desc = String(t.description).slice(0, 5000); if (Object.keys(x).length) fill.push({ id: t.id, x }); }
+    if (live && !live.done) { const x = {}; if (t.deadline?.date && isDate(t.deadline.date) && !live.deadline) x.deadline = t.deadline.date; if (t.description && !live.desc) x.desc = String(t.description).slice(0, 5000); const tr = D.rem?.get(String(t.id)); if (tr?.length && !remsOf(live).length) x.rem = tr; if (Object.keys(x).length) fill.push({ id: t.id, x }); }
   }
   // Kommentare je Aufgabe (nur für Aufgaben, die es danach in Häkchen gibt)
   const incoming = new Set([...doneNew, ...openNew].map(t => t.id)), notes = new Map(); let nNotes = 0, nFiles = 0, fBytes = 0, nDrop = 0;
@@ -1398,7 +1407,7 @@ function tdSummary(P) {
   if (P.colors.length) rows.push(tdRow('colors', 'Projektfarben wie in Todoist', pl(P.colors.length, 'Projekt', 'Projekte')));
   if (P.openNew.length) rows.push(tdRow('open', 'Offene Aufgaben, die hier fehlen', fmtN(P.openNew.length) + ': ' + tdList(P.openNew, 4)));
   if (P.check.length) rows.push(tdRow('check', 'In Todoist erledigt, hier noch offen: abhaken', fmtN(P.check.length) + ': ' + tdList(P.check.map(c => S.tasks.get(c.id)).filter(Boolean), 4)));
-  if (P.fill.length) rows.push(tdRow('fill', 'Fristen und Beschreibungen ergänzen', pl(P.fill.length, 'Aufgabe', 'Aufgaben') + '. Nur wo hier noch nichts steht.'));
+  if (P.fill.length) rows.push(tdRow('fill', 'Fristen, Beschreibungen und Erinnerungen ergänzen', pl(P.fill.length, 'Aufgabe', 'Aufgaben') + '. Nur wo hier noch nichts steht.'));
   const info = [];
   if (P.D.noteGap) info.push('Nicht alle Kommentare ließen sich finden. Ein zweiter Durchlauf später kann helfen.');
   if (P.nDrop) info.push(pl(P.nDrop, 'Kommentar gehört', 'Kommentare gehören') + ' zu Aufgaben, die du hier gelöscht hast. Die bleiben weg.');
@@ -1428,7 +1437,7 @@ async function tdGoApply() {
     if (r.check) out.push(pl(r.check, 'Aufgabe', 'Aufgaben') + ' abgehakt');
     if (r.notes) out.push(pl(r.notes, 'Kommentar', 'Kommentare') + ' übernommen');
     if (r.colors) out.push(pl(r.colors, 'Projektfarbe', 'Projektfarben') + ' angepasst');
-    if (r.fill) out.push(pl(r.fill, 'Aufgabe', 'Aufgaben') + ' um Frist oder Beschreibung ergänzt');
+    if (r.fill) out.push(pl(r.fill, 'Aufgabe', 'Aufgaben') + ' um Frist, Beschreibung oder Erinnerung ergänzt');
     if (r.projects) out.push(pl(r.projects, 'Projekt', 'Projekte') + ' neu angelegt');
     if (opt.files) {
       const f = await tdFiles();
