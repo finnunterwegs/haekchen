@@ -69,6 +69,17 @@
   </div>
   <button id="fab" type="button" aria-label="Aufgabe hinzufügen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
   <nav id="tabs" aria-label="Bereiche"></nav>
+  <div id="selbar" hidden role="toolbar" aria-label="Ausgewählte Aufgaben">
+   <div class="sbh"><button type="button" id="selX" class="sbx" aria-label="Auswahl beenden"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span id="selN" role="status">Aufgaben antippen</span><button type="button" id="selAll" class="lnk">Alle</button></div>
+   <div class="sba">
+    <button type="button" data-sel="done"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.8 2.8L16 9.7"/></svg><span>Erledigen</span></button>
+    <button type="button" data-sel="date" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Datum</span></button>
+    <button type="button" data-sel="move" aria-haspopup="listbox" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6a1 1 0 01-1 1H4a1 1 0 01-1-1z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg><span>Verschieben</span></button>
+    <button type="button" data-sel="prio" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Priorität</span></button>
+    <button type="button" data-sel="label" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg><span>Label</span></button>
+    <button type="button" data-sel="del" class="danger"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Löschen</span></button>
+   </div>
+  </div>
  </main>
 </div>
 
@@ -113,7 +124,7 @@
   </div>
   <div class="da">
    <div class="fl"><span id="dProjL">Projekt</span><button type="button" class="ppb" id="dProjB" aria-haspopup="listbox" aria-labelledby="dProjL dProjB"></button></div>
-   <div id="ppk" class="ppk" popover role="dialog" aria-label="Projekt wählen"><input id="ppkQ" type="text" placeholder="Projektnamen eingeben" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="ppkL" aria-label="Projekt suchen"><ul id="ppkL" role="listbox" aria-label="Projekte und Abschnitte"></ul></div>
+   
    <div class="fl"><label for="dDue"><span>Datum</span></label><input id="dDue" type="date">
     <div class="qds"><button type="button" data-qd="0">Heute</button><button type="button" data-qd="1">Morgen</button><button type="button" data-qd="nw">Nächste Woche</button><button type="button" data-qd="x">Kein Datum</button></div></div>
    <label class="fl"><span>Uhrzeit</span><input id="dTime" type="time"></label>
@@ -219,6 +230,16 @@
   <label class="dsr dsaft" id="dsAftL" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4 10-10"/></svg><span>Ab Erledigung zählen</span><input type="checkbox" id="dsAft" class="tgl"></label>
  </div>
 </dialog>
+
+<dialog id="vod" aria-labelledby="voH">
+ <div class="dsh" id="voDrag">
+  <span class="grab" aria-hidden="true"></span>
+  <div class="dshd"><span class="vosp" aria-hidden="true"></span><div class="dst"><h3 id="voH">Anzeige</h3><span id="voT"></span></div><button type="button" class="rnd" id="voClose" aria-label="Fertig"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9.4"/></svg></button></div>
+ </div>
+ <div class="dsc" id="voBody"></div>
+</dialog>
+<div id="mnu" class="mnu" popover role="menu"></div>
+<div id="ppk" class="ppk" popover role="dialog" aria-label="Projekt wählen"><input id="ppkQ" type="text" placeholder="Projektnamen eingeben" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="ppkL" aria-label="Projekt suchen"><ul id="ppkL" role="listbox" aria-label="Projekte und Abschnitte"></ul></div>
 
 <dialog id="sd" aria-label="Abschnitt">
  <form id="sdf" class="pad" autocomplete="off">

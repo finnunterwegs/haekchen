@@ -7,7 +7,8 @@ const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('hk.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('hk.' + k, JSON.stringify(v)); } catch {} }
+  set(k, v) { try { localStorage.setItem('hk.' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem('hk.' + k); } catch {} }
 };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const okId = s => typeof s === 'string' && /^[\w.~:@+-]{1,100}$/.test(s) && s !== '.' && s !== '..';
@@ -102,7 +103,11 @@ const I = {
   target: sv('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
   share: sv('<path d="M12 15V3.5M8 7.5l4-4 4 4"/><path d="M8 11H6.5A1.5 1.5 0 005 12.5v7A1.5 1.5 0 006.5 21h11a1.5 1.5 0 001.5-1.5v-7a1.5 1.5 0 00-1.5-1.5H16"/>'),
   bell: sv('<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/>'),
-  eye: sv('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>')
+  eye: sv('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'),
+  sliders: sv('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
+  selc: sv('<circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.8 2.8L16 9.7"/><path d="M3 3l2 2M21 3l-2 2" opacity="0"/>'),
+  link: sv('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>'),
+  move: sv('<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 4v16"/>')
 };
 // Symbole für Projekte (wie das Flugzeug bei „Inbound“ in Todoist). Ohne Symbol zeigt ein Projekt seinen Farbpunkt.
 const PICO = {
@@ -506,7 +511,8 @@ function row(t, o = {}) {
   const nn = notesOf(t).length; if (nn) meta.push(`<span title="Kommentare">${I.note}${nn}</span>`);
   if (o.proj) { const p = P(t.project), sc = secOf(t); meta.push(`<span class="pj">${pIco(p)}${esc(p.name)}${sc ? ' / ' + esc(sc.name) : ''}</span>`); }
   const fold = o.fold ? `<button class="fold" type="button" data-act="fold" aria-expanded="${o.fold === 2}" aria-label="Unteraufgaben ${o.fold === 2 ? 'einklappen' : 'ausklappen'}">${I.chev}</button>` : '';
-  return `<li class="task${t.done ? ' done' : ''}${o.depth ? ' child' : ''}" data-id="${esc(t.id)}"${o.depth ? ` style="--d:${o.depth}"` : ''}><button class="chk p${prioOf(t)}" type="button" data-act="toggle" aria-label="${t.done ? 'Wieder öffnen' : 'Erledigen'}: ${esc(t.title)}">${I.check}</button><div class="tb" data-act="open" role="button" tabindex="0"><div class="tt">${md(t.title || 'Ohne Titel')}</div>${t.desc ? `<div class="ds">${md(String(t.desc).split('\n').find(l => l.trim()) || '')}</div>` : ''}${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div>${fold}</li>`;
+  const pk = S.sel && !t.done ? `" aria-pressed="${S.sel.has(t.id)}` : '';
+  return `<li class="task${t.done ? ' done' : ''}${o.depth ? ' child' : ''}${S.sel?.has(t.id) ? ' picked' : ''}" data-id="${esc(t.id)}"${o.depth ? ` style="--d:${o.depth}"` : ''}><button class="chk p${prioOf(t)}" type="button" data-act="toggle" aria-label="${S.sel && !t.done ? 'Auswählen' : t.done ? 'Wieder öffnen' : 'Erledigen'}: ${esc(t.title)}${pk}">${I.check}</button><div class="tb" data-act="open" role="button" tabindex="0"><div class="tt">${md(t.title || 'Ohne Titel')}</div>${t.desc ? `<div class="ds">${md(String(t.desc).split('\n').find(l => l.trim()) || '')}</div>` : ''}${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div>${fold}</li>`;
 }
 const projLi = (p, q) => { const par = parOf(p) && S.projects.get(parOf(p)), hit = q && !String(p.name).toLowerCase().includes(q) ? secsOf(p).find(x => x.name.toLowerCase().includes(q)) : null; return `<li class="plink"><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}">${pIco(p)}<span>${esc(p.name)}${hit ? ' / ' + esc(hit.name) : ''}</span><span class="n">${par ? esc(par.name) : 'Projekt'}</span></button></li>`; };
 const addLine = def => `<button class="addl" type="button" data-act="add" data-def="${esc(JSON.stringify(def || {}))}">${I.plus}Aufgabe hinzufügen</button>`;
@@ -523,65 +529,155 @@ function tree(ts, o = {}, d = 0) {
 }
 const empty = (h, p) => `<div class="empty">${ART}<h3>${h}</h3><p>${p}</p></div>`;
 const dayHead = d => { const x = pd(d), n = diff(today(), d), s = x.getDate() + '. ' + MON[x.getMonth()]; return n === 0 ? 'Heute · ' + WDS[x.getDay()] + ', ' + s : n === 1 ? 'Morgen · ' + WDS[x.getDay()] + ', ' + s : WD[x.getDay()] + ' · ' + s + (x.getFullYear() !== new Date().getFullYear() ? ' ' + x.getFullYear() : ''); };
-const SORTS = [['manual', 'Manuell'], ['due', 'Nach Datum'], ['prio', 'Nach Priorität'], ['name', 'Nach Name']];
-const sortKey = () => S.view.k === 'proj' ? 'p:' + S.view.id : S.view.k;
-const sorter = () => ({ due: byDue, prio: byPrio, name: byName }[LS.get('sort.' + sortKey(), 'manual')] || ord);
+/* ---------- Anzeige: Sortieren, Gruppieren, Filtern je Ansicht ---------- */
+// Wird je Ansicht im Gerät gespeichert (vo.<Ansicht>). „Standard“ heißt: so wie die Ansicht von sich aus sortiert.
+const VO_DEF = { done: false, group: 'auto', sort: 'auto', dir: 'asc', fDate: 'all', fDl: 'all', fPrio: 0, fLab: '' };
+const VO_VIEWS = ['inbox', 'proj', 'today', 'upcoming', 'label'];
+const voKey = (v = S.view) => v.k === 'proj' ? 'p:' + v.id : v.k === 'label' ? 'l:' + v.id : v.k;
+const voOk = (v = S.view) => VO_VIEWS.includes(v.k) && (v.k !== 'proj' || S.projects.has(v.id));
+function voOpts(v = S.view) {
+  const k = v.k, list = k === 'inbox' || k === 'proj';
+  return {
+    group: k === 'upcoming' ? null : [['auto', k === 'proj' ? 'Abschnitte' : k === 'today' ? 'Standard' : 'Keine'], ...(k === 'proj' || k === 'today' ? [['none', 'Keine']] : []), ['date', 'Datum'], ['prio', 'Priorität'], ...(k === 'label' ? [] : [['label', 'Label']]), ...(list ? [] : [['proj', 'Projekt']])],
+    sort: [['auto', list ? 'Manuell' : 'Standard'], ['due', 'Datum'], ['prio', 'Priorität'], ['name', 'Name'], ['added', 'Hinzugefügt am']],
+    fDate: k === 'today' || k === 'upcoming' ? null : [['all', 'Alle'], ['tod', 'Heute und überfällig'], ['week', 'Nächste 7 Tage'], ['late', 'Überfällig'], ['has', 'Mit Datum'], ['none', 'Ohne Datum']],
+    fDl: [['all', 'Alle'], ['has', 'Mit Frist'], ['soon', 'Frist in 7 Tagen'], ['none', 'Ohne Frist']],
+    fPrio: [[0, 'Alle'], [1, 'Priorität 1'], [2, 'Priorität 2'], [3, 'Priorität 3'], [4, 'Priorität 4']],
+  };
+}
+function vo(v = S.view) {
+  const k = voKey(v), s = LS.get('vo.' + k, null), o = { ...VO_DEF, ...(s && typeof s === 'object' ? s : {}) };
+  if (!s) { const old = LS.get('sort.' + k, null); if (['due', 'prio', 'name'].includes(old)) o.sort = old; }
+  const op = voOpts(v), has = (a, x) => !a || a.some(y => y[0] === x);
+  if (!has(op.group, o.group)) o.group = 'auto'; if (!has(op.sort, o.sort)) o.sort = 'auto';
+  if (!op.fDate || !has(op.fDate, o.fDate)) o.fDate = 'all'; if (!has(op.fDl, o.fDl)) o.fDl = 'all'; if (!has(op.fPrio, +o.fPrio)) o.fPrio = 0;
+  o.fPrio = +o.fPrio; o.done = !!o.done; o.dir = o.dir === 'desc' ? 'desc' : 'asc'; if (typeof o.fLab !== 'string') o.fLab = '';
+  return o;
+}
+const voDiff = o => Object.keys(VO_DEF).filter(k => k !== 'dir' && o[k] !== VO_DEF[k]).length + (o.sort !== 'auto' && o.dir !== 'asc' ? 1 : 0);
+function setVo(patch, v = S.view) { const k = voKey(v), o = { ...vo(v), ...patch }; if (voDiff(o)) LS.set("vo." + k, o); else LS.del("vo." + k); LS.del("sort." + k); }
+const byAdded = (a, b) => (a.created || a.order || 0) - (b.created || b.order || 0);
+// Sortierung nach Wahl; ohne Wahl die der Ansicht (def)
+function voSort(o, def) {
+  const f = { due: byDue, prio: byPrio, name: byName, added: byAdded }[o.sort];
+  if (!f) return def; return o.dir === 'desc' ? (a, b) => f(b, a) : f;
+}
+function voFilter(ts, o) {
+  const t0 = today(), wk = addD(t0, 6), soon = addD(t0, 7);
+  return ts.filter(t => {
+    const d = isDate(t.due) ? t.due : null;
+    if (o.fDate === 'tod' && !(d && d <= t0)) return false;
+    if (o.fDate === 'week' && !(d && d <= wk)) return false;
+    if (o.fDate === 'late' && !(d && d < t0)) return false;
+    if (o.fDate === 'has' && !d) return false;
+    if (o.fDate === 'none' && d) return false;
+    const dl = isDate(t.deadline) ? t.deadline : null;
+    if (o.fDl === 'has' && !dl) return false;
+    if (o.fDl === 'none' && dl) return false;
+    if (o.fDl === 'soon' && !(dl && dl <= soon)) return false;
+    if (o.fPrio && prioOf(t) !== o.fPrio) return false;
+    if (o.fLab === '-' ? labelsOf(t).length : o.fLab && !labelsOf(t).includes(o.fLab)) return false;
+    return true;
+  });
+}
+// Gruppen nach Datum, Priorität, Label oder Projekt. def: was „Aufgabe hinzufügen“ in der Gruppe vorbelegt.
+function voGroups(ts, g, sort) {
+  const t0 = today(), m = new Map(), pos = new Map(projTree().map(([p], i) => [p.id, i]));
+  const add = (k, title, t, def, o) => { let x = m.get(k); if (!x) m.set(k, x = { k, title, ts: [], def, o }); x.ts.push(t); };
+  for (const t of ts) {
+    if (g === 'date') {
+      const d = isDate(t.due) ? t.due : null, n = d ? diff(t0, d) : 0;
+      if (!d) add('none', 'Ohne Datum', t, { due: null }, '9');
+      else if (n < 0) add('late', 'Überfällig', t, null, '0');
+      else if (n < 7) add(d, dayHead(d), t, { due: d }, '1' + d);
+      else add('later', 'Später', t, null, '8');
+    } else if (g === 'prio') { const p = prioOf(t); add('p' + p, p === 4 ? 'Keine Priorität' : 'Priorität ' + p, t, { prio: p }, String(p)); }
+    else if (g === 'label') { const ls = labelsOf(t); if (!ls.length) add('-', 'Ohne Label', t, null, '\uffff'); for (const l of ls) add('l:' + l, l, t, { labels: [l] }, l.toLowerCase()); }
+    else if (g === 'proj') { const p = isInbox(t) ? INBOX : P(t.project); add(p.id, p.name, t, { project: p.id }, String(pos.has(p.id) ? 10000 + pos.get(p.id) : 0).padStart(6, '0')); }
+  }
+  const out = [...m.values()].sort((a, b) => a.o.localeCompare(b.o, 'de'));
+  for (const x of out) x.ts.sort(sort);
+  return out;
+}
+const voGrpHtml = (x, o, base, treeRows) => { S.rows.push(...(treeRows ? [] : x.ts)); return `<section class="grp vgrp" data-g="${esc(x.k)}"><h2>${esc(x.title)} <b>${x.ts.length}</b></h2><ul>${treeRows ? tree(x.ts, o) : x.ts.map(t => row(t, o)).join('')}</ul>${x.def ? addLine({ ...base, ...x.def }) : ''}</section>`; };
+// Erledigte Aufgaben der Ansicht unten anhängen
+function voDone(pred, title = 'Erledigt') {
+  const ds = voFilter(all().filter(t => t.done && pred(t)), { ...vo(), fDate: 'all' }).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 60);
+  if (!ds.length) return `<section class="grp donegrp"><h2>${esc(title)}</h2><p class="dnone">Noch nichts erledigt.</p></section>`;
+  return grp(title, ds, { proj: S.view.k !== 'proj' && S.view.k !== 'inbox' ? 1 : 0 }, '', null, 'donegrp');
+}
 
+
+const voSig = o => ':' + JSON.stringify(o) + (S.sel ? ':s' : '');
+const voTools = (o, extra = '') => extra + `<button type="button" class="vbtn${voDiff(o) ? ' on' : ''}" id="voBtn" aria-haspopup="dialog" aria-label="Anzeige${voDiff(o) ? ' (angepasst)' : ''}" title="Anzeige">${I.sliders}<span>Anzeige</span></button><button type="button" class="vbtn mbtn" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Weitere Aktionen" title="Weitere Aktionen">${I.dots}</button>`;
+const voNone = () => empty('Keine passenden Aufgaben', 'Unter „Anzeige“ ist ein Filter gesetzt.') + '<button class="lnk voreset" type="button" data-act="voreset">Filter zurücksetzen</button>';
 let toolsKey = '';
 function setTools(key, html) { if (key === toolsKey) return; toolsKey = key; $('#tools').innerHTML = html; }
 function renderMain() {
   const v = S.view, t0 = today(), L = $('#list'); S.rows = [];
   let h = '', title = '', sub = '', tk = v.k, tools = '';
-  const sortSel = `<select id="sortSel" aria-label="Sortierung">${SORTS.map(([k, l]) => `<option value="${k}"${LS.get('sort.' + sortKey(), 'manual') === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   if (!S.loaded && !S.tasks.size) { $('#title').textContent = v.k === 'today' ? 'Heute' : 'Häkchen'; $('#sub').textContent = ''; setTools('', ''); L.innerHTML = '<p class="loading">Lade deine Aufgaben …</p>'; return; }
   const first = !S.tasks.size;
   const hello = empty('Willkommen bei Häkchen', 'Leg mit dem Plus los oder drück Q. Schreib einfach drauflos, zum Beispiel <code>Steuer abgeben 31.7. p1 #Finanzen</code> oder <code>Blumen gießen jeden Montag</code>.');
   const lateBtn = '<button class="lnk" type="button" data-act="resched">Auf heute verschieben</button>';
   if (v.k === 'today') {
     title = 'Heute'; sub = WD[pd(t0).getDay()] + ', ' + pd(t0).getDate() + '. ' + MONL[pd(t0).getMonth()];
-    const ts = opn().filter(t => isDate(t.due) && t.due <= t0), late = ts.filter(t => t.due < t0).sort(byDue), now = ts.filter(t => t.due === t0).sort(byPrio);
-    // Vorab: z. B. Geburtstage ein paar Tage früher zeigen; außerdem Fristen, die heute enden oder schon vorbei sind
-    const soon = opn().filter(t => (isDate(t.due) && t.due > t0 && preOf(t) && diff(t0, t.due) <= preOf(t)) || (isDate(t.deadline) && t.deadline <= t0 && !(isDate(t.due) && t.due <= t0))).sort((a, b) => (a.due || a.deadline).localeCompare(b.due || b.deadline) || byPrio(a, b));
-    if (late.length) h += grp('Überfällig', late, { proj: 1, par: 1 }, lateBtn, null, 'late');
-    if (now.length || late.length) h += grp(late.length || soon.length ? 'Heute' : '', now, { proj: 1, par: 1, noDate: 1 }, '', { due: t0 });
-    else if (!soon.length) h = first ? hello : empty('Heute ist alles erledigt', 'Genieß den Tag. Oder schau, was demnächst ansteht.') + addLine({ due: t0 });
-    if (soon.length) h += grp('Bald fällig', soon, { proj: 1, par: 1 }, '', null, 'soon');
+    const o = vo(), flt = voDiff({ ...o, done: false, group: 'auto', sort: 'auto' }) > 0; tools = voTools(o); tk = 'today' + voSig(o);
+    const ts = voFilter(opn().filter(t => isDate(t.due) && t.due <= t0), o);
+    if (o.group === 'auto') {
+      const late = ts.filter(t => t.due < t0).sort(voSort(o, byDue)), now = ts.filter(t => t.due === t0).sort(voSort(o, byPrio));
+      // Vorab: z. B. Geburtstage ein paar Tage früher zeigen; außerdem Fristen, die heute enden oder schon vorbei sind
+      const soon = voFilter(opn().filter(t => (isDate(t.due) && t.due > t0 && preOf(t) && diff(t0, t.due) <= preOf(t)) || (isDate(t.deadline) && t.deadline <= t0 && !(isDate(t.due) && t.due <= t0))), o).sort(voSort(o, (a, b) => (a.due || a.deadline).localeCompare(b.due || b.deadline) || byPrio(a, b)));
+      if (late.length) h += grp('Überfällig', late, { proj: 1, par: 1 }, lateBtn, null, 'late');
+      if (now.length || late.length) h += grp(late.length || soon.length ? 'Heute' : '', now, { proj: 1, par: 1, noDate: 1 }, '', { due: t0 });
+      else if (!soon.length) h = flt ? voNone() : first ? hello : empty('Heute ist alles erledigt', 'Genieß den Tag. Oder schau, was demnächst ansteht.') + addLine({ due: t0 });
+      if (soon.length) h += grp('Bald fällig', soon, { proj: 1, par: 1 }, '', null, 'soon');
+    } else if (!ts.length) h = flt ? voNone() : empty('Heute ist alles erledigt', 'Genieß den Tag. Oder schau, was demnächst ansteht.') + addLine({ due: t0 });
+    else if (o.group === 'none') h = grp('', ts.sort(voSort(o, byDue)), { proj: 1, par: 1 }, '', { due: t0 });
+    else h = voGroups(ts, o.group, voSort(o, byDue)).map(x => voGrpHtml(x, { proj: 1, par: 1 }, { due: t0 })).join('');
+    if (o.done) h += voDone(t => t.doneAt && ymd(new Date(t.doneAt)) === t0, 'Heute erledigt');
   } else if (v.k === 'inbox' || v.k === 'proj') {
     const p = v.k === 'proj' ? S.projects.get(v.id) : null;
     if (v.k === 'proj' && !p) { title = 'Projekt'; h = S.loaded ? empty('Projekt nicht gefunden', 'Es wurde vielleicht gelöscht.') : '<p class="loading">Lade …</p>'; }
     else {
-      title = p ? p.name : 'Eingang'; tk = v.k + ':' + (p ? p.id + p.name + p.color + secsOf(p).length : '');
-      tools = sortSel + (p ? `<button class="btn" type="button" id="editProj">${I.edit}Bearbeiten</button>` : '');
-      const ts = opn().filter(t => !t.parent && (p ? t.project === p.id : isInbox(t))).sort(sorter());
-      sub = ts.length ? ts.length + (ts.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben') : '';
-      const secs = secsOf(p), sids = new Set(secs.map(x => x.id)), loose = secs.length ? ts.filter(t => !sids.has(t.section)) : ts;
-      if (secs.length) {
+      const o = vo(), base = p ? { project: p.id } : {}, g = o.group === 'auto' ? (p ? 'sec' : 'none') : o.group, flt = voDiff({ ...o, done: false, group: 'auto', sort: 'auto' }) > 0;
+      title = p ? p.name : 'Eingang'; tk = v.k + ':' + (p ? p.id + p.name + p.color + secsOf(p).length : '') + voSig(o);
+      tools = voTools(o);
+      const mine = t => !t.parent && (p ? t.project === p.id : isInbox(t)), all0 = opn().filter(mine), ts = voFilter(all0, o).sort(voSort(o, ord));
+      sub = all0.length ? all0.length + (all0.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben') : '';
+      const secs = g === 'sec' ? secsOf(p) : [], sids = new Set(secs.map(x => x.id)), loose = secs.length ? ts.filter(t => !sids.has(t.section)) : ts;
+      if (g !== 'sec' && g !== 'none') h = ts.length ? voGroups(ts, g, voSort(o, ord)).map(x => voGrpHtml(x, {}, base, true)).join('') : flt ? voNone() : empty('Hier ist nichts offen', 'Alles erledigt.') + addLine(base);
+      else if (secs.length) {
         h = `<section class="grp" data-sec=""><ul>${tree(loose)}</ul>${addLine({ project: p.id })}</section>`;
         for (const sc of secs) {
           const st = ts.filter(t => t.section === sc.id), f = LS.get('fold.s.' + sc.id, false);
           h += `<section class="grp sect" data-sec="${esc(sc.id)}"><h2><button class="fh" type="button" data-act="sfold" data-sid="${esc(sc.id)}" aria-expanded="${!f}">${I.chev}<span>${esc(sc.name)}</span></button> <b>${st.length || ''}</b><button class="smenu" type="button" data-act="smenu" data-sid="${esc(sc.id)}" aria-label="Abschnitt „${esc(sc.name)}“ bearbeiten" title="Abschnitt bearbeiten">${I.dots}</button></h2>${f ? '' : `<ul>${tree(st)}</ul>${addLine({ project: p.id, section: sc.id })}`}</section>`;
         }
-      } else h = ts.length ? `<section class="grp"><ul>${tree(ts)}</ul>${addLine(p ? { project: p.id } : {})}</section>`
-        : (first && !p ? hello : empty(p ? 'Noch nichts in diesem Projekt' : 'Dein Eingang ist leer', 'Alles, was dir einfällt, landet erst einmal hier. Sortieren kannst du später.') + addLine(p ? { project: p.id } : {}));
-      if (p) h += `<button class="addsec" type="button" data-act="addsec">${I.sec}Abschnitt hinzufügen</button>`;
+      } else h = ts.length ? `<section class="grp"><ul>${tree(ts)}</ul>${addLine(base)}</section>`
+        : flt && all0.length ? voNone() : (first && !p ? hello : empty(p ? 'Noch nichts in diesem Projekt' : 'Dein Eingang ist leer', 'Alles, was dir einfällt, landet erst einmal hier. Sortieren kannst du später.') + addLine(base));
+      if (o.done) h += voDone(mine);
+      if (p && g === 'sec') h += `<button class="addsec" type="button" data-act="addsec">${I.sec}Abschnitt hinzufügen</button>`;
     }
   } else if (v.k === 'upcoming') {
-    title = 'Demnächst';
-    tools = `<button type="button" class="rnd upcal" data-act="upmon" aria-label="Monat zeigen">${sv('<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3M16 3v3"/><circle cx="8.5" cy="11" r=".9" fill="currentColor"/><circle cx="12" cy="11" r=".9" fill="currentColor"/><circle cx="15.5" cy="11" r=".9" fill="currentColor"/><circle cx="8.5" cy="15" r=".9" fill="currentColor"/><circle cx="12" cy="15" r=".9" fill="currentColor"/>')}</button>`;
+    title = 'Demnächst'; const o = vo(); tk = 'upcoming' + voSig(o);
+    tools = voTools(o, `<button type="button" class="rnd upcal" data-act="upmon" aria-label="Monat zeigen">${sv('<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3M16 3v3"/><circle cx="8.5" cy="11" r=".9" fill="currentColor"/><circle cx="12" cy="11" r=".9" fill="currentColor"/><circle cx="15.5" cy="11" r=".9" fill="currentColor"/><circle cx="8.5" cy="15" r=".9" fill="currentColor"/><circle cx="12" cy="15" r=".9" fill="currentColor"/>')}</button>`);
     if (!S.upSel || S.upSel < t0) S.upSel = t0;
-    const ts = opn().filter(t => isDate(t.due)).sort(byDue), late = ts.filter(t => t.due < t0);
+    const ts = voFilter(opn().filter(t => isDate(t.due)), o).sort(voSort(o, byDue)), late = ts.filter(t => t.due < t0);
     const by = new Map(); for (const t of ts) if (t.due >= t0) { if (!by.has(t.due)) by.set(t.due, []); by.get(t.due).push(t); }
+    if (o.done) for (const t of all()) if (t.done && isDate(t.due) && t.due >= t0) { if (!by.has(t.due)) by.set(t.due, []); by.get(t.due).push(t); }
     h += upStrip();
     if (late.length) h += grp('Überfällig', late, { proj: 1, par: 1 }, lateBtn, null, 'late');
     // Alle Tage bis gut fünf Wochen voraus (oder bis nach der gewählten Woche), danach nur Tage mit Aufgaben
     const end = [addD(t0, 34), addD(wkStart(S.upSel), 20)].sort().pop(), days = new Set();
     for (let d = t0; d <= end; d = addD(d, 1)) days.add(d);
     for (const k of by.keys()) days.add(k);
-    for (const d of [...days].sort()) h += upDay(d, (by.get(d) || []).sort(byPrio));
+    const ds0 = voSort(o, byPrio); for (const d of [...days].sort()) h += upDay(d, (by.get(d) || []).sort((a, b) => a.done - b.done || ds0(a, b)));
   } else if (v.k === 'label') {
-    title = v.id; sub = 'Label'; tk = 'label:' + v.id;
-    const ts = opn().filter(t => labelsOf(t).includes(v.id)).sort(byDue);
-    h = ts.length ? grp('', ts, { proj: 1, par: 1 }, '', { labels: [v.id] }) : empty('Keine offenen Aufgaben', 'Mit diesem Label ist gerade nichts zu tun.') + addLine({ labels: [v.id] });
+    const o = vo(), base = { labels: [v.id] }, all0 = opn().filter(t => labelsOf(t).includes(v.id)), ts = voFilter(all0, o).sort(voSort(o, byDue));
+    title = v.id; sub = 'Label'; tk = 'label:' + v.id + voSig(o); tools = voTools(o);
+    h = !ts.length ? (all0.length ? voNone() : empty('Keine offenen Aufgaben', 'Mit diesem Label ist gerade nichts zu tun.') + addLine(base))
+      : o.group === 'auto' ? grp('', ts, { proj: 1, par: 1 }, '', base) : voGroups(ts, o.group, voSort(o, byDue)).map(x => voGrpHtml(x, { proj: 1, par: 1 }, base)).join('');
+    if (o.done) h += voDone(t => labelsOf(t).includes(v.id));
   } else if (v.k === 'search') {
     title = 'Suchen'; sub = v.q ? '„' + v.q + '“' : ''; tk = 'search';
     tools = `<label class="msrch">${I.search}<input id="mq" type="search" placeholder="Aufgaben und Projekte" aria-label="Aufgaben und Projekte durchsuchen" autocomplete="off" enterkeyhint="search" value="${esc(v.q)}"></label>`;
@@ -627,6 +723,7 @@ function renderMain() {
   document.body.dataset.v = v.k;
   $('#title').textContent = title; $('#sub').textContent = sub; setTools(tk, tools); L.innerHTML = h;
   if (v.k === 'upcoming') upVars();
+  if (S.sel) selBar();
   $('#back').hidden = !['proj', 'label', 'upcoming', 'done'].includes(v.k); status();
   document.title = title && title !== 'Häkchen' ? title + ' · Häkchen' : 'Häkchen';
 }
@@ -753,6 +850,8 @@ const hashOf = v => v.k === 'proj' ? 'p-' + v.id : ['inbox', 'today', 'upcoming'
 function go(v, o = {}) {
   if (v.k === 'proj' && v.id) addRecentV('proj:' + v.id);
   if (v.k === 'upcoming' && S.view?.k !== 'upcoming') { S.upSel = today(); S.upWeek = null; S.upMonth = false; }
+  if (S.sel) { S.sel = null; document.body.classList.remove('selecting'); selbar.hidden = true; }
+  if (vod.open) voHide();
   S.view = v; if (v.k !== 'search') { $('#q').value = ''; S.prev = null; }
   const h = hashOf(v); if (h && !o.fromHash && location.hash !== '#' + h) history.replaceState(null, '', '#' + h);
   document.body.classList.remove('nav'); S.doneLimit = 100; renderLists(); $('#scroller').scrollTop = 0;
@@ -772,20 +871,31 @@ function toggle(id) {
   const t = S.tasks.get(id); if (!t) return;
   if (t.done) { put('tasks', { ...t, done: false, doneAt: null }); toast('Wieder offen'); return; }
   const before = [t, ...descOf(id)].map(copy);
-  if (t.recur) {
-    const nd = nextDue(t.recur, isDate(t.due) ? t.due : today());
-    for (const k of descOf(id)) if (k.done) put('tasks', { ...k, done: false, doneAt: null });
-    const rc = t.recur.after && (t.recur.u === 'm' || t.recur.u === 'y') ? { ...t.recur, day: pd(nd).getDate() } : t.recur;
-    put('tasks', { ...t, due: nd, recur: rc, lastDone: Date.now() }); toast('Erledigt. Nächstes Mal: ' + dueLabel(nd), undoOf(before)); return;
-  }
+  if (t.recur) { const nd = finish(t, Date.now()); toast('Erledigt. Nächstes Mal: ' + dueLabel(nd), undoOf(before)); return; }
   const li = document.querySelector(`#list [data-id="${CSS.escape(id)}"]`); if (li && !reduce) li.classList.add('closing');
   const now = Date.now();
   setTimeout(() => {
-    const c = S.tasks.get(id); if (!c) return;
-    put('tasks', { ...c, done: true, doneAt: now });
-    for (const k of descOf(id)) if (!k.done) put('tasks', { ...k, done: true, doneAt: now });
-    toast('Erledigt', undoOf(before));
+    const c = S.tasks.get(id); if (!c || c.done) return;
+    finish(c, now); toast('Erledigt', undoOf(before));
   }, li && !reduce ? 240 : 0);
+}
+// Abhaken ohne Meldung: Wiederkehrende springen zum nächsten Termin, sonst mit allen Unteraufgaben erledigt
+function finish(t, now) {
+  if (t.recur) {
+    const nd = nextDue(t.recur, isDate(t.due) ? t.due : today());
+    for (const k of descOf(t.id)) if (k.done) put('tasks', { ...k, done: false, doneAt: null });
+    const rc = t.recur.after && (t.recur.u === 'm' || t.recur.u === 'y') ? { ...t.recur, day: pd(nd).getDate() } : t.recur;
+    put('tasks', { ...t, due: nd, recur: rc, lastDone: now }); return nd;
+  }
+  put('tasks', { ...t, done: true, doneAt: now });
+  for (const k of descOf(t.id)) if (!k.done) put('tasks', { ...k, done: true, doneAt: now });
+  return null;
+}
+function doneMany(ts) {
+  if (!ts.length) return; const before = [], now = Date.now();
+  for (const t of ts) { before.push(copy(t)); for (const k of descOf(t.id)) before.push(copy(k)); }
+  for (const t of ts) { const c = S.tasks.get(t.id); if (c && !c.done) finish(c, now); }
+  selEnd(); toast(ts.length === 1 ? 'Erledigt' : nAuf(ts.length) + ' erledigt', undoOf(before));
 }
 function delTask(id) { const t = S.tasks.get(id); if (!t) return; const list = [t, ...descOf(id)].map(copy); for (const o of list) remove('tasks', o.id); toast('Aufgabe gelöscht', undoOf(list)); gcFiles(list.flatMap(o => notesOf(o).map(n => n.file).filter(Boolean))); }
 function resched() { const t0 = today(), late = opn().filter(t => isDate(t.due) && t.due < t0); if (!late.length) return; const before = late.map(copy); for (const t of late) put('tasks', { ...t, due: t0 }); toast(late.length + (late.length === 1 ? ' Aufgabe' : ' Aufgaben') + ' auf heute verschoben', undoOf(before)); }
@@ -795,6 +905,8 @@ function createProject(name, color, x) { const p = { id: 'p' + uid(), name: Stri
 $('#list').addEventListener('click', e => {
   if (e.target.closest('a[href]')) return;
   if (Date.now() - swipedAt < 450) { e.preventDefault(); return; }
+  if (S.sel) { const sa = e.target.closest('[data-act="toggle"],[data-act="open"]'), sl = sa?.closest('li.task[data-id]'); if (sl) { e.preventDefault(); const st = S.tasks.get(sl.dataset.id); if (st && !st.done) selToggle(st.id, e.shiftKey); return; } }
+  else if ((e.metaKey || e.ctrlKey || e.shiftKey) && voOk()) { const sl = e.target.closest('[data-act="open"]')?.closest('li.task[data-id]'), st = sl && S.tasks.get(sl.dataset.id); if (st && !st.done) { e.preventDefault(); selStart(st.id); return; } }
   // Klick aufs Datum einer offenen Aufgabe öffnet das Datums-Fenster
   const due = e.target.closest('.due'), dli = due && due.closest('li.task[data-id]');
   if (dli && S.tasks.get(dli.dataset.id) && !S.tasks.get(dli.dataset.id).done) { e.preventDefault(); openDs(dli.dataset.id); return; }
@@ -811,6 +923,7 @@ $('#list').addEventListener('click', e => {
   if (act === 'rvclear') { LS.set('recentV', []); renderMain(); return; }
   if (act === 'newproj') { openProj(null); return; }
   if (act === 'smenu') { openSec(S.view.id, a.dataset.sid); return; }
+  if (act === 'voreset') { voReset(); return; }
   if (act === 'addsec') { openSec(S.view.id, null); return; }
   if (act === 'bk') { $('#bkBtn').click(); return; }
   if (act === 'td') { tdOpen(); return; }
@@ -824,7 +937,7 @@ $('#list').addEventListener('click', e => {
   else if (act === 'add') { let d = {}; try { d = JSON.parse(a.dataset.def || '{}'); } catch {} openQA(d); }
   else if (act === 'resched') resched(); else if (act === 'more') { S.doneLimit += 200; renderMain(); }
 });
-$('#list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tb')) { e.preventDefault(); const id = e.target.closest('[data-id]').dataset.id; if (S.tasks.has(id) || unarchive(id)) openDetail(id); } });
+$('#list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tb')) { e.preventDefault(); const id = e.target.closest('[data-id]').dataset.id; if (S.sel) { if (S.tasks.get(id) && !S.tasks.get(id).done) selToggle(id, e.shiftKey); return; } if (S.tasks.has(id) || unarchive(id)) openDetail(id); } });
 $('#tools').addEventListener('input', e => { if (e.target.id === 'mq') { S.view = { k: 'search', q: e.target.value.trim() }; renderMain(); } });
 $('#tools').addEventListener('keydown', e => { if (e.target.id !== 'mq') return; if (e.key === 'Enter') { addRecentQ(e.target.value); e.target.blur(); } if (e.key === 'Escape') { e.target.value = ''; S.view = { k: 'search', q: '' }; renderMain(); } });
 $('#tabs').addEventListener('click', e => {
@@ -834,9 +947,11 @@ $('#tabs').addEventListener('click', e => {
   go({ k });
 });
 $('#back').onclick = () => go({ k: 'browse' });
-$('#tools').addEventListener('change', e => { if (e.target.id === 'sortSel') { LS.set('sort.' + sortKey(), e.target.value); renderMain(); } if (e.target.id === 'doneProj') { S.doneProj = e.target.value; S.doneLimit = 100; renderMain(); } });
-$('#tools').addEventListener('click', async e => {
-  if (e.target.closest('#editProj')) openProj(S.view.id);
+$('#tools').addEventListener('change', e => { if (e.target.id === 'doneProj') { S.doneProj = e.target.value; S.doneLimit = 100; renderMain(); } });
+$('#tools').addEventListener('pointerdown', () => { mnHeld = mnu.matches(':popover-open') ? MU?.btn : null; });
+$('#tools').addEventListener('click', e => {
+  if (e.target.closest('#voBtn')) voOpen(e.target.closest('#voBtn'));
+  const mb = e.target.closest('#moreBtn'); if (mb) moreMenu(mb);
 });
 $('#side').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; const k = b.dataset.go; go(k === 'proj' || k === 'label' ? { k, id: b.dataset.id } : { k }); });
 $('#menuBtn').onclick = () => document.body.classList.add('nav');
@@ -967,6 +1082,8 @@ function ppkPlace() {
 }
 function ppkOpen(btn, t, pick) {
   PK = { btn, pick, val: (t.project && t.project !== 'inbox' && S.projects.has(t.project) ? t.project : 'inbox') + '|' + (t.parent ? '' : secOf(t)?.id || ''), items: ppkItems(t), act: -1 };
+  // Im offenen Fenster einhängen, sonst ist die Liste hinter dem Fenster nicht bedienbar
+  const host = btn.closest('dialog') || document.body; if (ppk.parentElement !== host) host.append(ppk);
   ppkQ.value = ''; ppkRender(); ppk.showPopover(); ppkPlace(); btn.setAttribute('aria-expanded', 'true');
   $('#ppk' + PK.act)?.scrollIntoView({ block: 'center' }); ppkQ.focus({ preventScroll: true });
 }
@@ -1227,7 +1344,7 @@ function normT(o) {
 function normP(o) {
   if (!o || typeof o.name !== 'string' || !o.name.trim() || !okId(o.id)) return null;
   const sections = Array.isArray(o.sections) ? o.sections.filter(x => x && okId(x.id) && typeof x.name === 'string' && x.name.trim()).slice(0, 100).map(x => ({ id: x.id, name: x.name.trim().slice(0, 60) })) : [];
-  return { id: o.id, name: o.name.trim().slice(0, 60), color: okColor(o.color), order: typeof o.order === 'number' ? o.order : Date.now(), parent: okId(o.parent) && o.parent !== o.id ? o.parent : null, sections, ...(o.archived ? { archived: true } : {}), ...(okPre(o.pre) && o.pre ? { pre: o.pre } : {}), ...(typeof o.desc === 'string' && o.desc.trim() ? { desc: o.desc.slice(0, 5000) } : {}) };
+  return { id: o.id, name: o.name.trim().slice(0, 60), color: okColor(o.color), order: typeof o.order === 'number' ? o.order : Date.now(), parent: okId(o.parent) && o.parent !== o.id ? o.parent : null, sections, ...(o.archived ? { archived: true } : {}), ...(okIcon(o.icon) ? { icon: o.icon } : {}), ...(o.fav === true ? { fav: true } : {}), ...(okPre(o.pre) && o.pre ? { pre: o.pre } : {}), ...(typeof o.desc === 'string' && o.desc.trim() ? { desc: o.desc.slice(0, 5000) } : {}) };
 }
 $('#bkGo').onclick = async () => {
   const m = $('#bkMsg'); let d; try { d = JSON.parse($('#bkIn').value); } catch { m.textContent = 'Das ist kein gültiges JSON.'; return; }
@@ -1699,7 +1816,7 @@ const SWT = 80; let sw = null, swipedAt = 0, swRaf = 0;
 const listEl = $('#list');
 const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw; s.li.style.setProperty('--sx', s.dx + 'px'); s.li.dataset.sw = s.dx > 0 ? 'r' : 'l'; const arm = Math.abs(s.dx) > SWT; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
 listEl.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse' || !e.isPrimary) return;
+  if (e.pointerType === 'mouse' || !e.isPrimary || S.sel) return;
   const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],.fold') || li.classList.contains('swback')) return;
   sw = { li, id: li.dataset.id, x: e.clientX, y: e.clientY, dx: 0, on: false, pid: e.pointerId };
 });
@@ -1795,16 +1912,17 @@ function dsFill() {
   if (d) $('#dsCal').querySelector(`[data-ds="${d}"]`)?.classList.add('sel');
   $('#dsIn').placeholder = d ? longD(d) + (DS.time ? ', ' + DS.time : '') : 'Datum eingeben, z. B. „Fr 9 Uhr“';
   $('#dsTimeV').textContent = DS.time || 'Keine'; $('#dsTime').value = DS.time || ''; $('#dsTimeX').hidden = !DS.time;
-  $('#dsRec').innerHTML = recOpts(recKey(r), d); $('#dsRecV').textContent = r ? recBase(r, d) : 'Keine';
+  $('#dsRec').innerHTML = recOpts(recKey(r ?? null), d); $('#dsRecV').textContent = r ? recBase(r, d) : r === undefined ? 'Wie bisher' : 'Keine';
   $('#dsAftL').hidden = !r || r.u === 'mw'; $('#dsAft').checked = !!r?.after;
-  const t = S.tasks.get(DS.id), ch = !!t && ((t.due || null) !== (d || null) || (t.time || null) !== (DS.time || null) || JSON.stringify(t.recur || null) !== JSON.stringify(r || null));
+  const t = S.tasks.get(DS.id), ch = DS.ids ? !!d || DS.time !== undefined || DS.recur !== undefined : !!t && ((t.due || null) !== (d || null) || (t.time || null) !== (DS.time || null) || JSON.stringify(t.recur || null) !== JSON.stringify(r || null));
   $('#dsOk').classList.toggle('on', ch); $('#dsOk').disabled = !ch;
   dsInfo(d || today());
 }
 function openDs(id) {
-  const t = S.tasks.get(id); if (!t) return;
-  DS = { id, due: t.due || null, time: t.time || null, recur: t.recur || null, counts: dsCounts() };
-  $('#dsT').textContent = t.title || 'Ohne Titel'; $('#dsIn').value = ''; $('#dsP').textContent = '';
+  const ids = Array.isArray(id) ? id.filter(x => S.tasks.has(x)) : [id], t = S.tasks.get(ids[0]); if (!t) return;
+  // Mehrere Aufgaben: Zeit und Wiederholung bleiben je Aufgabe, solange man sie hier nicht ändert
+  DS = Array.isArray(id) ? { id: t.id, ids, due: null, time: undefined, recur: undefined, counts: dsCounts() } : { id, due: t.due || null, time: t.time || null, recur: t.recur || null, counts: dsCounts() };
+  $('#dsT').textContent = DS.ids ? nAuf(ids.length) : t.title || 'Ohne Titel'; $('#dsIn').value = ''; $('#dsP').textContent = '';
   $('#dsCal').innerHTML = dsCal(); dsFill();
   ds.classList.remove('out'); if (sheetMode()) dsSheet.show(); else { ds.style.transform = ''; ds.showModal(); }
   const cal = $('#dsCal'), sel = cal.querySelector('.sel'); $('.dsc').scrollTop = 0; cal.scrollTop = 0;
@@ -1823,6 +1941,16 @@ function dsHide() {
 }
 function dsSave(due, time, recur) {
   const t = S.tasks.get(DS?.id); if (!t) { dsHide(); return; }
+  if (DS.ids) {
+    const ts = DS.ids.map(i => S.tasks.get(i)).filter(Boolean), before = ts.map(copy); dsHide();
+    for (const x of ts) {
+      const r = recur === undefined ? x.recur || null : recur, d = due || (r ? recStart(r) : null);
+      const nt = { ...x, due: d, time: d ? (time === undefined ? x.time : time) || null : null, recur: d ? r : null };
+      if (nt.recur && (nt.recur.u === 'm' || nt.recur.u === 'y')) nt.recur = { ...nt.recur, day: pd(nt.due).getDate() };
+      put('tasks', nt);
+    }
+    selEnd(); toast(due ? nAuf(ts.length) + ' auf ' + dueLabel(due) : 'Datum entfernt', undoOf(before)); return;
+  }
   if (recur && !due) due = recStart(recur);
   const nt = { ...t, due: due || null, time: due ? time || null : null, recur: due ? recur || null : null };
   if (nt.recur && (nt.recur.u === 'm' || nt.recur.u === 'y')) nt.recur = { ...nt.recur, day: pd(nt.due).getDate() };
@@ -1983,6 +2111,182 @@ function makeSheet(el, o = {}) {
   return sh;
 }
 
+/* ---------- Menü (•••) ---------- */
+// Kleines Menü an einem Knopf. Einträge: { l: Text, ic, fn, sel (Häkchen), danger, sep, off }
+const mnu = $('#mnu'); let MU = null, mnHeld = null;
+function menu(btn, items, o = {}) {
+  const held = mnHeld; mnHeld = null; if (held === btn) return; // war offen und wurde gerade durchs Tippen geschlossen
+  if (mnu.matches(':popover-open')) mnu.hidePopover();
+  MU = { btn, items: items.filter(Boolean), keep: o.keep };
+  mnu.setAttribute('aria-label', o.label || 'Aktionen');
+  mnu.innerHTML = (o.title ? `<p class="mnt">${esc(o.title)}</p>` : '') + MU.items.map((x, i) => x.sep ? '<hr>' : `<button type="button" role="${x.sel != null ? 'menuitemcheckbox' : 'menuitem'}" data-i="${i}"${x.danger ? ' class="danger"' : ''}${x.sel != null ? ` aria-checked="${!!x.sel}"` : ''}${x.off ? ' disabled' : ''}>${x.ic ? `<span class="mic">${x.ic}</span>` : ''}<span class="ml">${esc(x.l)}</span>${x.hint ? `<i>${esc(x.hint)}</i>` : ''}${x.sel ? `<b class="ok">${I.check}</b>` : ''}</button>`).join('');
+  const host = btn.closest('dialog') || document.body; if (mnu.parentElement !== host) host.append(mnu);
+  mnu.showPopover(); mnPlace(); btn.setAttribute('aria-expanded', 'true');
+  mnu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+}
+function mnPlace() {
+  const r = MU.btn.getBoundingClientRect(), w = mnu.offsetWidth, h = mnu.offsetHeight, up = r.bottom + 8 + h > innerHeight - 8 && r.top - 8 - h > 8;
+  mnu.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  mnu.style.top = (up ? r.top - 8 - h : Math.min(r.bottom + 8, innerHeight - h - 8)) + 'px';
+  mnu.style.transformOrigin = (r.right - w > 8 ? 'right ' : 'left ') + (up ? 'bottom' : 'top');
+}
+mnu.addEventListener('beforetoggle', e => { if (e.newState === 'closed') MU?.btn.setAttribute('aria-expanded', 'false'); });
+mnu.addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]'); if (!b || !MU) return; const x = MU.items[+b.dataset.i], btn = MU.btn;
+  if (!MU.keep) { mnu.hidePopover(); if (!sheetMode()) btn.focus({ preventScroll: true }); }
+  x.fn?.(btn);
+});
+mnu.addEventListener('keydown', e => {
+  const bs = [...mnu.querySelectorAll('button:not(:disabled)')], i = bs.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]?.focus(); }
+  else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); bs[e.key === 'Home' ? 0 : bs.length - 1]?.focus(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const b = MU?.btn; mnu.hidePopover(); b?.focus(); }
+  else if (e.key === 'Tab') mnu.hidePopover();
+});
+addEventListener('resize', () => { if (mnu.matches(':popover-open')) mnu.hidePopover(); });
+$('#scroller').addEventListener('scroll', () => { if (mnu.matches(':popover-open') && !MU?.btn.closest('#selbar')) mnu.hidePopover(); }, { passive: true });
+
+function moreMenu(btn) {
+  const v = S.view, o = vo(), p = v.k === 'proj' ? S.projects.get(v.id) : null;
+  menu(btn, [
+    p && { l: 'Projekt bearbeiten', ic: I.edit, fn: () => openProj(p.id) },
+    p && { l: 'Abschnitt hinzufügen', ic: I.sec, fn: () => openSec(p.id, null) },
+    p && { sep: 1 },
+    { l: 'Aufgaben auswählen', ic: I.selc, fn: () => selStart() },
+    { l: o.done ? 'Erledigte ausblenden' : 'Erledigte einblenden', ic: I.done, fn: () => { setVo({ done: !o.done }); renderMain(); } },
+    p && { sep: 1 },
+    p && { l: 'Link kopieren', ic: I.link, fn: () => copyText(location.origin + location.pathname + '#p-' + p.id, 'Link kopiert') }
+  ], { label: 'Weitere Aktionen' });
+}
+async function copyText(s, msg) { try { await navigator.clipboard.writeText(s); toast(msg); } catch { toast('Kopieren ging nicht'); } }
+
+/* ---------- Anzeige-Fenster ---------- */
+const vod = $('#vod');
+const VOI = {
+  done: sv('<circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.8 2.8L16 9.7"/>'),
+  group: sv('<rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/>'),
+  sort: sv('<path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5"/>'),
+  dir: sv('<path d="M12 4v16M6 14l6 6 6-6"/>'),
+  fDate: I.cal, fDl: I.target, fPrio: I.flag, fLab: I.tag
+};
+function voFill() {
+  const v = S.view, o = vo(), op = voOpts(v), big = sheetMode() ? 24 : 18;
+  const ic = k => VOI[k].replace('width="16" height="16"', `width="${big}" height="${big}"`);
+  const row = (key, label, opts) => { if (!opts) return ''; const cur = opts.find(x => x[0] === o[key]) || opts[0]; return `<label class="dsr vor${cur[0] !== VO_DEF[key] && key !== 'dir' ? ' set' : ''}">${ic(key)}<span>${label}</span><b>${esc(cur[1])}</b>${I.chev}<select data-vo="${key}" aria-label="${label}">${opts.map(([x, l]) => `<option value="${esc(x)}"${x === o[key] ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`; };
+  const labs = [...new Set(all().flatMap(labelsOf))].sort((a, b) => a.localeCompare(b, 'de')), lab = [['', 'Alle'], ['-', 'Ohne Label'], ...labs.map(l => [l, l])];
+  if (o.fLab && !lab.some(x => x[0] === o.fLab)) lab.push([o.fLab, o.fLab]);
+  const p = v.k === 'proj' ? S.projects.get(v.id) : null;
+  $('#voT').textContent = p ? p.name : v.k === 'label' ? v.id : { inbox: 'Eingang', today: 'Heute', upcoming: 'Demnächst' }[v.k] || '';
+  $('#voBody').innerHTML = `<label class="dsr vor"><span class="voic">${ic('done')}</span><span>Erledigte Aufgaben</span><input type="checkbox" class="tgl" data-vo="done"${o.done ? ' checked' : ''}></label>`
+    + `<h4 class="voh">Sortieren</h4>${row('group', 'Gruppierung', op.group)}${row('sort', 'Sortierung', op.sort)}${o.sort !== 'auto' ? row('dir', 'Richtung', [['asc', 'Aufsteigend'], ['desc', 'Absteigend']]) : ''}`
+    + `<h4 class="voh">Filtern</h4>${row('fDate', 'Datum', op.fDate)}${row('fDl', 'Frist', op.fDl)}${row('fPrio', 'Priorität', op.fPrio)}${row('fLab', 'Label', lab)}`
+    + `<div class="vof">${voDiff(o) ? '<button type="button" class="lnk" data-act="voreset">Alles zurücksetzen</button>' : ''}</div>`;
+}
+function voOpen(btn) {
+  if (!voOk()) return; voFill();
+  if (sheetMode()) { vod.classList.remove('pop'); voSheet.show(); return; }
+  vod.classList.add('pop'); vod.style.visibility = 'hidden'; vod.showModal();
+  const r = btn.getBoundingClientRect(), w = vod.offsetWidth, h = vod.offsetHeight;
+  vod.style.left = Math.max(12, Math.min(r.right - w, innerWidth - w - 12)) + 'px'; vod.style.top = Math.max(12, Math.min(r.bottom + 8, innerHeight - h - 12)) + 'px';
+  vod.style.visibility = ''; $('#voBody').querySelector('input,select')?.focus({ preventScroll: true });
+}
+const voHide = () => { if (voSheet.open) voSheet.hide(); else if (vod.open) vod.close(); };
+const voReset = () => { setVo(VO_DEF); if (vod.open) voFill(); renderMain(); };
+$('#voBody').addEventListener('change', e => {
+  const k = e.target.dataset.vo; if (!k) return;
+  const val = e.target.type === 'checkbox' ? e.target.checked : k === 'fPrio' ? +e.target.value : e.target.value;
+  setVo({ [k]: val }); const f = document.activeElement?.dataset.vo; voFill(); renderMain();
+  if (f) $('#voBody').querySelector(`[data-vo="${f}"]`)?.focus({ preventScroll: true });
+});
+$('#voBody').addEventListener('click', e => { if (e.target.closest('[data-act="voreset"]')) voReset(); });
+$('#voClose').onclick = voHide;
+vod.addEventListener('click', e => { if (e.target === vod) voHide(); });
+vod.addEventListener('cancel', e => { if (voSheet.open) { e.preventDefault(); voHide(); } });
+vod.addEventListener('close', () => { vod.classList.remove('pop'); vod.style.left = vod.style.top = ''; if (!sheetMode()) $('#voBtn')?.focus({ preventScroll: true }); });
+const voSheet = makeSheet(vod, { handle: $('#voDrag') });
+
+/* ---------- Mehrere Aufgaben auswählen ---------- */
+// Über ••• → „Aufgaben auswählen“ oder am Computer mit ⌘/Strg-Klick (Umschalt-Klick wählt einen Bereich)
+const selbar = $('#selbar');
+function selStart(id) {
+  S.sel = new Set(id ? [id] : []); S.selLast = id || null;
+  document.body.classList.add('selecting'); selbar.hidden = false; toolsKey = ''; renderMain();
+}
+function selEnd() {
+  if (!S.sel) return; S.sel = null; S.selLast = null;
+  document.body.classList.remove('selecting'); selbar.hidden = true; if (mnu.matches(':popover-open')) mnu.hidePopover(); toolsKey = ''; renderMain();
+}
+const selVis = () => [...new Set(S.rows.filter(t => !t.done && S.tasks.has(t.id)).map(t => t.id))];
+function selToggle(id, range) {
+  const ids = selVis(), a = ids.indexOf(S.selLast), b = ids.indexOf(id);
+  if (range && a >= 0 && b >= 0) for (const x of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) S.sel.add(x);
+  else if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id);
+  S.selLast = id; selPaint(); selBar();
+}
+function selPaint() { for (const li of $('#list').querySelectorAll('li.task[data-id]')) { const on = S.sel.has(li.dataset.id); li.classList.toggle('picked', on); li.querySelector('.chk')?.setAttribute('aria-pressed', on); } }
+function selBar() {
+  for (const id of [...S.sel]) { const t = S.tasks.get(id); if (!t || t.done) S.sel.delete(id); }
+  const n = S.sel.size, vis = selVis(); $('#selN').textContent = n ? n + ' ausgewählt' : 'Aufgaben antippen';
+  for (const b of selbar.querySelectorAll('[data-sel]')) b.disabled = !n;
+  const allOn = vis.length > 0 && vis.every(id => S.sel.has(id)); $('#selAll').textContent = allOn ? 'Keine' : 'Alle'; $('#selAll').disabled = !vis.length;
+}
+const selTs = () => [...S.sel].map(id => S.tasks.get(id)).filter(t => t && !t.done);
+// Ohne Unteraufgaben, deren Oberaufgabe auch ausgewählt ist (die wandern ohnehin mit)
+const selTops = () => selTs().filter(t => { for (let p = t.parent, g = 0; p && g < 30; p = S.tasks.get(p)?.parent, g++) if (S.sel.has(p)) return false; return true; });
+const nAuf = n => n + (n === 1 ? ' Aufgabe' : ' Aufgaben');
+function selApply(fn, msg) {
+  const ts = selTops(); if (!ts.length) return; const before = [];
+  for (const t of ts) { before.push(copy(t)); for (const k of descOf(t.id)) before.push(copy(k)); }
+  for (const t of ts) fn(t);
+  selEnd(); toast(typeof msg === 'function' ? msg(ts.length) : msg, undoOf(before));
+}
+function selDue(d) { selApply(t => put('tasks', { ...t, due: d, time: d ? t.time || null : null, recur: d ? t.recur || null : null }), n => d ? nAuf(n) + ' auf ' + dueLabel(d) : 'Datum entfernt'); }
+function selMove(v) {
+  const [pr, s0] = String(v).split('|'), sc = s0 || null; if (pr !== 'inbox' && !S.projects.has(pr)) return;
+  const name = pr === 'inbox' ? 'Eingang' : S.projects.get(pr).name;
+  selApply(t => { put('tasks', { ...t, project: pr, section: sc, parent: null }); for (const k of descOf(t.id)) put('tasks', { ...k, project: pr, section: sc }); }, n => nAuf(n) + ' nach „' + name + '“');
+}
+function selLabel(l) {
+  const ts = selTs(), on = ts.every(t => labelsOf(t).includes(l)), before = ts.map(copy);
+  for (const t of ts) put('tasks', { ...t, labels: on ? labelsOf(t).filter(x => x !== l) : [...new Set([...labelsOf(t), l])] });
+  selEnd(); toast(on ? 'Label „' + l + '“ entfernt' : 'Label „' + l + '“ gesetzt', undoOf(before));
+}
+const flagIc = p => `<i class="pfl p${p}">${I.flag}</i>`;
+let selPk = null;
+selbar.addEventListener('pointerdown', () => { mnHeld = mnu.matches(':popover-open') ? MU?.btn : null; selPk = ppkOpenNow() ? PK?.btn : null; });
+selbar.addEventListener('click', async e => {
+  if (e.target.closest('#selX')) { selEnd(); return; }
+  if (e.target.closest('#selAll')) { const vis = selVis(), on = vis.every(id => S.sel.has(id)); for (const id of vis) on ? S.sel.delete(id) : S.sel.add(id); selPaint(); selBar(); return; }
+  const b = e.target.closest('[data-sel]'); if (!b || b.disabled) return; const k = b.dataset.sel, ts = selTs(); if (!ts.length) return;
+  if (k === 'done') { mnHeld = null; doneMany(selTops()); }
+  else if (k === 'date') { const t0 = today(); menu(b, [
+    { l: 'Heute', ic: dsIc('today', pd(t0).getDate()), hint: WDA[pd(t0).getDay()], fn: () => selDue(t0) },
+    { l: 'Morgen', ic: dsIc('tom'), hint: WDA[pd(addD(t0, 1)).getDay()], fn: () => selDue(addD(t0, 1)) },
+    { l: 'Nächste Woche', ic: dsIc('nw'), hint: WDA[pd(nextWd(1, false)).getDay()] + ' ' + short(nextWd(1, false)), fn: () => selDue(nextWd(1, false)) },
+    { l: 'Kein Datum', ic: dsIc('none'), fn: () => selDue(null) },
+    { sep: 1 },
+    { l: 'Datum wählen …', ic: I.cal, fn: () => openDs(ts.map(t => t.id)) }
+  ], { label: 'Datum für ' + nAuf(ts.length) }); }
+  else if (k === 'move') { mnHeld = null; const was = selPk; selPk = null; if (ppkOpenNow()) { ppk.hidePopover(); return; } if (was === b) return; ppkOpen(b, { project: ts[0].project, section: ts[0].section }, selMove); }
+  else if (k === 'prio') menu(b, [1, 2, 3, 4].map(p => ({ l: 'Priorität ' + p, ic: flagIc(p), sel: ts.every(t => prioOf(t) === p), fn: () => selApply(t => put('tasks', { ...t, prio: p }), n => nAuf(n) + ': Priorität ' + p) })), { label: 'Priorität' });
+  else if (k === 'label') {
+    const labs = [...new Set(all().flatMap(labelsOf))].sort((a, b) => a.localeCompare(b, 'de'));
+    menu(b, [...labs.map(l => ({ l, ic: I.tag, sel: ts.every(t => labelsOf(t).includes(l)), fn: () => selLabel(l) })), labs.length && { sep: 1 },
+      { l: 'Neues Label …', ic: I.plus, fn: () => { const l = (prompt('Name des Labels') || '').replace(/^@/, '').trim().slice(0, 40); if (l) selLabel(l); } }], { label: 'Label' });
+  }
+  else if (k === 'del') {
+    mnHeld = null; const tops = selTops(), n = tops.reduce((a, t) => a + 1 + descOf(t.id).length, 0);
+    if (!(await ask(n === 1 ? 'Diese Aufgabe löschen?' : n + ' Aufgaben löschen?'))) return;
+    const list = tops.flatMap(t => [t, ...descOf(t.id)]).map(copy); for (const o of list) remove('tasks', o.id);
+    selEnd(); toast(nAuf(list.length) + ' gelöscht', undoOf(list)); gcFiles(list.flatMap(o => notesOf(o).map(x => x.file).filter(Boolean)));
+  }
+});
+document.addEventListener('keydown', e => {
+  if (!S.sel) return;
+  if (e.key === 'Escape' && !document.querySelector('dialog[open]') && !mnu.matches(':popover-open') && !ppkOpenNow()) { e.preventDefault(); selEnd(); }
+  else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && !e.target.closest('input,textarea,[contenteditable]')) { e.preventDefault(); for (const id of selVis()) S.sel.add(id); selPaint(); selBar(); }
+});
+
 /* ---------- Mehrere Zeilen einfügen ---------- */
 // Eine eingefügte Liste wird zu einzelnen Aufgaben. Einrückung macht Unteraufgaben.
 const BULLET = /^(?:[-*•–·]|\d{1,3}[.)]|\[[ xX]?\])\s+/;
@@ -2074,8 +2378,8 @@ $('#shrCopy').onclick = async () => { try { await navigator.clipboard.writeText(
 /* ---------- Ziehen zum Sortieren ---------- */
 // Maus: einfach ziehen. Finger: kurz gedrückt halten, dann ziehen. Nach rechts ziehen macht eine Unteraufgabe.
 let dg = null, dgP = null, dgAt = 0, dgHint = false;
-const sortManual = () => LS.get('sort.' + sortKey(), 'manual') === 'manual';
-const dragView = () => S.view.k === 'inbox' || (S.view.k === 'proj' && S.projects.has(S.view.id));
+const sortManual = () => { const o = vo(); return o.sort === 'auto' && o.group === 'auto'; };
+const dragView = () => !S.sel && (S.view.k === 'inbox' || (S.view.k === 'proj' && S.projects.has(S.view.id)));
 const tdepth = t => { let d = 0, x = t; while (x && x.parent && d < 9) { x = S.tasks.get(x.parent); if (!x) break; d++; } return d; };
 const liOf = id => listEl.querySelector(`li.task[data-id="${CSS.escape(id)}"]`);
 const DGSTEP = 40;
@@ -2094,7 +2398,7 @@ function dgStart(li, x, y) {
 const dgMark = () => { for (const id of dg.sub) liOf(id)?.classList.add('dgsrc'); };
 function dgSlots() {
   const out = [];
-  for (const ul of listEl.querySelectorAll('section.grp > ul')) {
+  for (const ul of listEl.querySelectorAll('section.grp:not(.donegrp) > ul')) {
     const sec = ul.parentElement.dataset.sec, ur = ul.getBoundingClientRect(); let prev = null;
     for (const li of ul.children) {
       if (!li.matches('li.task[data-id]') || dg.sub.has(li.dataset.id)) continue;
@@ -2165,7 +2469,7 @@ listEl.addEventListener('pointerdown', e => {
   dgP = { li, x: e.clientX, y: e.clientY, pid: e.pointerId, mouse: e.pointerType === 'mouse', timer: 0 };
   if (!dgP.mouse) dgP.timer = setTimeout(() => {
     const p = dgP; dgP = null; if (!p || (sw && sw.on) || !p.li.isConnected) return;
-    if (!sortManual()) { if (!dgHint) { dgHint = true; toast('Zum Verschieben stell oben die Sortierung auf „Manuell“.'); } return; }
+    if (!sortManual()) { if (!dgHint) { dgHint = true; toast('Zum Verschieben stell unter „Anzeige“ Sortierung und Gruppierung auf den Anfang zurück.'); } return; }
     sw = null; dgStart(p.li, p.x, p.y);
   }, 420);
 });
@@ -2176,7 +2480,7 @@ document.addEventListener('pointermove', e => {
   if (!dgP.mouse) { if (d > 8) { clearTimeout(dgP.timer); dgP = null; } return; }
   if (d < 6) return;
   const p = dgP; dgP = null;
-  if (!sortManual()) { if (!dgHint && Math.abs(e.clientY - p.y) > 6) { dgHint = true; toast('Zum Verschieben stell oben die Sortierung auf „Manuell“.'); } return; }
+  if (!sortManual()) { if (!dgHint && Math.abs(e.clientY - p.y) > 6) { dgHint = true; toast('Zum Verschieben stell unter „Anzeige“ Sortierung und Gruppierung auf den Anfang zurück.'); } return; }
   dgStart(p.li, p.x, p.y); dgMove(e.clientX, e.clientY);
 });
 const dgUp = e => { if (dgP && e.pointerId === dgP.pid) { clearTimeout(dgP.timer); dgP = null; } if (dg) dgEnd(e.type === 'pointerup'); };
