@@ -410,7 +410,7 @@ html.quick .foot{padding-top:10px;padding-bottom:10px}
 @media(max-width:700px){
  #ds{width:100%;max-width:100%;margin:auto 0 0;border-radius:22px 22px 0 0;max-height:94%;padding-bottom:var(--sb);transition:none;will-change:transform;box-shadow:0 140px 0 0 var(--bg)}
  #ds[open]{animation:none}
- #ds[open]::backdrop{animation:none;opacity:var(--bd,1)}
+ #ds[open]::backdrop{animation:bdIn .34s ease-out;opacity:var(--bd,1);transition:opacity .22s ease-out}
  .grab{display:block}
  .dsh{padding-top:8px}
 }
@@ -463,7 +463,9 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 /* Aufgabe auf dem Handy (wie in Todoist) */
 #ms{--msbg:light-dark(#f6f3ee,#151618);--card:light-dark(#fff,#222327);--cl:light-dark(#ebe8e2,#2e2f34);position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:100%;height:calc(100% - var(--st) - 10px);max-height:none;padding:0;border-radius:26px 26px 0 0;background:var(--msbg);overflow:hidden;flex-direction:column;will-change:transform;box-shadow:0 160px 0 0 var(--msbg)}
 #ms[open]{display:flex}
-#ms::backdrop{background:rgb(10 10 12/.36);opacity:var(--bd,1)}
+#ms::backdrop{background:rgb(10 10 12/.36);opacity:var(--bd,1);animation:bdIn .34s ease-out;transition:opacity .22s ease-out}
+#ms.drag::backdrop,#ds.drag::backdrop{transition:none}
+@keyframes bdIn{from{opacity:0}}
 #ms .grab{display:block;margin:0 auto 4px}
 .mshd{flex:none;position:relative;padding:8px 16px 12px;touch-action:none;z-index:4}
 .msbar{display:flex;justify-content:space-between;align-items:center}

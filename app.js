@@ -1750,50 +1750,73 @@ const dsSheet = makeSheet(ds, { handle: $('#dsDrag'), onHide: () => { if (ds.con
 // o.detents(h): Raststellen als Abstand von ganz oben, aufsteigend. Die letzte ist die unterste.
 function makeSheet(el, o = {}) {
   const sh = { pos: 0, H: 0, d: [0], open: false, closing: false };
-  let raf = 0, G = null;
+  let A = null, G = null, bd = '';
   const measure = () => { sh.H = el.offsetHeight || innerHeight; sh.d = o.detents ? o.detents(sh.H) : [0]; };
+  const tf = y => `translate3d(0,${y.toFixed(1)}px,0)`;
   const set = y => {
-    sh.pos = y; el.style.transform = `translate3d(0,${y.toFixed(1)}px,0)`;
-    const lo = sh.d[sh.d.length - 1]; el.style.setProperty('--bd', Math.max(0, Math.min(1, 1 - (y - lo) / Math.max(1, sh.H - lo))).toFixed(3));
+    sh.pos = y; el.style.transform = tf(y);
+    // Abdunkeln nur bei Änderung neu setzen: jede Änderung lässt das ganze Fenster neu durchrechnen
+    const lo = sh.d[sh.d.length - 1], b = Math.max(0, Math.min(1, 1 - (y - lo) / Math.max(1, sh.H - lo))).toFixed(2);
+    if (b !== bd) { bd = b; el.style.setProperty('--bd', b); }
+    if (o.follow) o.follow[0].style.transform = o.follow[1](y, sh);
     o.onPos?.(y, sh);
   };
-  const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
-  // Feder mit Steifigkeit k und Dämpfung z (1 = ohne Nachschwingen). v in px/ms, damit ein Wisch ohne Ruck weiterläuft.
-  function spring(to, v, k, z, out) {
-    stop(); let x = sh.pos, vs = v * 1000, last = performance.now(); const c = 2 * z * Math.sqrt(k);
-    const step = now => {
-      let dt = Math.min(0.05, Math.max(0, now - last) / 1000); last = now;
-      while (dt > 1e-6) { const h = Math.min(dt, 0.004); vs += (-k * (x - to) - c * vs) * h; x += vs * h; dt -= h; }
-      if (out && x >= sh.H) { raf = 0; out(); return; }
-      if (!out && Math.abs(x - to) < 0.3 && Math.abs(vs) < 10) { raf = 0; set(to); return; }
-      set(x); raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
+  // Feder mit Steifigkeit k und Dämpfung z (1 = ohne Nachschwingen), v in px/ms. Der Weg wird vorab ausgerechnet
+  // und als Web-Animation abgespielt: Die läuft im Grafik-Teil des Browsers und ruckelt nicht, wenn die App gerade rechnet.
+  function path(from, to, v, k, z, out) {
+    const c = 2 * z * Math.sqrt(k), h = 1 / 480; let x = from, vs = v * 1000; const xs = [x], vv = [vs];
+    for (let i = 0; i < 480; i++) {
+      for (let j = 0; j < 4; j++) { vs += (-k * (x - to) - c * vs) * h; x += vs * h; }
+      xs.push(x); vv.push(vs);
+      if (out != null ? x >= out : Math.abs(x - to) < 0.3 && Math.abs(vs) < 10) break;
+    }
+    if (out == null) xs[xs.length - 1] = to;
+    return { xs, vv, dt: 1000 / 120 };
   }
-  sh.show = low => {
-    stop(); sh.closing = false; G = null; el.classList.remove('drag');
-    el.style.transform = 'translate3d(0,100%,0)'; el.style.setProperty('--bd', '0');
-    if (!el.open) el.showModal();
-    sh.open = true; measure(); const to = low ? sh.d[sh.d.length - 1] : sh.d[0];
-    if (reduce) { set(to); return; }
-    set(sh.H); spring(to, 0, 250, 0.74);
+  // Wo das Fenster gerade wirklich steht (mitten in einer Animation) und wie schnell es ist
+  const now = () => {
+    if (!A) return { y: sh.pos, v: 0 };
+    const { xs, vv, dt } = A.p, t = A.an[0].currentTime ?? 0, f = Math.max(0, t / dt), i = Math.min(xs.length - 2, Math.floor(f)), r = Math.min(1, f - i);
+    return { y: xs[i] + (xs[i + 1] - xs[i]) * r, v: (vv[i] + (vv[i + 1] - vv[i]) * r) / 1000 };
   };
-  sh.top = () => sh.pos <= sh.d[0] + 1;
-  sh.expand = () => { if (!sh.open || sh.closing || sh.top()) return; measure(); if (reduce) set(sh.d[0]); else spring(sh.d[0], 0, 380, 0.9); };
+  const halt = () => { if (!A) return null; const s = now(); for (const an of A.an) an.cancel(); A = null; set(s.y); return s; };
+  function run(p, done) {
+    halt(); const end = p.xs[p.xs.length - 1], opt = { duration: (p.xs.length - 1) * p.dt, easing: 'linear' };
+    set(end); // Endstand gleich festhalten, die Animation spielt nur den Weg dorthin
+    if (opt.duration <= 0 || !el.animate) { done?.(); return; }
+    const an = [el.animate(p.xs.map(y => ({ transform: tf(y) })), opt)];
+    if (o.follow) an.push(o.follow[0].animate(p.xs.map(y => ({ transform: o.follow[1](y, sh) })), opt));
+    const a = A = { an, p };
+    an[0].onfinish = () => { if (A !== a) return; A = null; done?.(); };
+  }
+  function spring(to, v, k, z, out) {
+    const s = halt() || { y: sh.pos, v: 0 };
+    run(path(s.y, to, v ?? s.v, k, z, out ? sh.H : null), out);
+  }
+  sh.show = (low, fill) => {
+    halt(); sh.closing = false; G = null; el.classList.remove('drag');
+    el.style.transform = 'translate3d(0,100%,0)';
+    if (!el.open) el.showModal();
+    sh.open = true; fill?.(); measure(); const to = low ? sh.d[sh.d.length - 1] : sh.d[0];
+    if (reduce) { set(to); return; }
+    sh.pos = sh.H; spring(to, 0, 250, 0.74);
+  };
+  sh.top = () => now().y <= sh.d[0] + 1;
+  sh.expand = () => { if (!sh.open || sh.closing || sh.top()) return; measure(); if (reduce) set(sh.d[0]); else spring(sh.d[0], null, 380, 0.9); };
   sh.hide = (v = 0) => {
     if (!el.open || sh.closing) return; sh.closing = true; G = null; el.classList.remove('drag'); o.onHide?.();
-    const end = () => { stop(); sh.closing = false; sh.open = false; el.close(); el.style.transform = ''; };
+    const end = () => { halt(); sh.closing = false; sh.open = false; el.close(); el.style.transform = ''; };
     if (reduce) { end(); return; }
     measure(); spring(sh.H + 60, Math.max(v, 0.8), 420, 1, end);
   };
-  el.addEventListener('close', () => { if (el.open) return; stop(); sh.open = false; sh.closing = false; el.style.transform = ''; });
+  el.addEventListener('close', () => { if (el.open) return; if (A) { for (const an of A.an) an.cancel(); A = null; } sh.open = false; sh.closing = false; el.style.transform = ''; });
   // Loslassen: schneller Wisch geht eine Raststelle weiter, sonst zur nächsten. Weit genug nach unten schließt.
   const release = (v, moved) => {
     const d = sh.d, lo = d[d.length - 1], p = sh.pos, F = 0.3;
     let to;
     if (v > F && moved > 8) to = d.find(x => x > p + 2);
     else if (v < -F) to = [...d].reverse().find(x => x < p - 2) ?? d[0];
-    else if (p > lo + Math.min(90, (sh.H - lo) * 0.22)) to = undefined;
+    else if (p > lo + Math.min(90, (sh.H - lo) * 0.22) && moved > 4) to = undefined; // nur wer wirklich runterzieht, schließt
     else to = d.reduce((a, b) => Math.abs(b - p) < Math.abs(a - p) ? b : a);
     if (to === undefined) sh.hide(v); else if (reduce) set(to); else spring(to, v, 380, 0.88);
   };
@@ -1824,7 +1847,7 @@ function makeSheet(el, o = {}) {
       else if ((ed && ed === document.activeElement) || Math.abs(dx) > Math.abs(dy)) G.mode = 'n';
       else if (!sh.top()) G.mode = 's';
       else G.mode = dy > 0 && scrollers(G.tg).every(n => n.scrollTop <= 0) ? 's' : 'n';
-      if (G.mode === 's') { stop(); measure(); G.p0 = sh.pos; G.y0 = t.clientY; el.classList.add('drag'); }
+      if (G.mode === 's') { halt(); measure(); G.p0 = sh.pos; G.y0 = t.clientY; el.classList.add('drag'); }
     }
     if (G.mode !== 's') return;
     e.preventDefault(); move(t.clientY);
@@ -1834,7 +1857,7 @@ function makeSheet(el, o = {}) {
   const hd = o.handle;
   hd?.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse' || e.button || !sh.open || sh.closing || !sheetMode() || e.target.closest('button,input,select,textarea')) return;
-    stop(); measure(); G = { mode: 's', p0: sh.pos, y0: e.clientY, s: [], pid: e.pointerId }; el.classList.add('drag');
+    halt(); measure(); G = { mode: 's', p0: sh.pos, y0: e.clientY, s: [], pid: e.pointerId }; el.classList.add('drag');
     try { hd.setPointerCapture(e.pointerId); } catch {}
   });
   hd?.addEventListener('pointermove', e => { if (G && G.pid === e.pointerId) move(e.clientY); });
@@ -2291,10 +2314,9 @@ const ms = $('#ms'), msTitle = $('#msTitle'), msNoteIn = $('#msNoteIn');
 const msSheet = makeSheet(ms, {
   handle: $('#msDrag'),
   detents: h => { const m = h - Math.round(Math.max(innerHeight * 0.65, 400)); return m > 60 ? [0, m] : [0]; },
-  onPos: (y, sh) => {
-    const lo = sh.d[sh.d.length - 1]; $('#msNoteF').style.transform = `translate3d(0,${(-Math.max(0, Math.min(y, lo))).toFixed(1)}px,0)`;
-    const part = y > sh.d[0] + 1; if (part !== ms.classList.contains('part')) ms.classList.toggle('part', part);
-  },
+  // Das Kommentarfeld bleibt unten am Bildschirm stehen, auch wenn das Fenster nur halb offen ist
+  follow: [$('#msNoteF'), (y, sh) => `translate3d(0,${(-Math.max(0, Math.min(y, sh.d[sh.d.length - 1]))).toFixed(1)}px,0)`],
+  onPos: (y, sh) => { const part = y > sh.d[0] + 1; if (part !== ms.classList.contains('part')) ms.classList.toggle('part', part); },
   onHide: () => { if (ms.contains(document.activeElement)) document.activeElement.blur(); $('#msMenu').hidden = true; }
 });
 const msIc = {
@@ -2309,8 +2331,9 @@ function msOpen() {
   const t = cur(); if (!t) return;
   $('#msMenu').hidden = true; $('#msLab').hidden = true; $('#msRemAtR').hidden = true; msSubEdit(false); msEditDesc(false, true);
   $('#msDescV').classList.remove('full');
-  if (!ms.open) msSheet.show(true);
-  msFill(true); $('#msScroll').scrollTop = 0;
+  // Erst füllen, dann losfahren: sonst fällt das Aufbauen des Inhalts in die ersten Bilder der Bewegung
+  const fill = () => { msFill(true); $('#msScroll').scrollTop = 0; };
+  if (!ms.open) msSheet.show(true, fill); else fill();
 }
 function msFill(force) {
   const t = cur(); if (!t) { if (ms.open) msSheet.hide(); return; }
