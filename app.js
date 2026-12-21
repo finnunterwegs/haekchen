@@ -430,19 +430,22 @@ const MNRE = Object.keys(MN).sort((a, b) => b.length - a.length).join('|');
 const UNIT = { tag: 'd', tage: 'd', day: 'd', days: 'd', woche: 'w', wochen: 'w', week: 'w', weeks: 'w', monat: 'm', monate: 'm', month: 'm', months: 'm', jahr: 'y', jahre: 'y', year: 'y', years: 'y' };
 function mkDate(y, m, d) { const x = new Date(y, m, d); return x.getMonth() === m && x.getDate() === d ? ymd(x) : null; }
 function parse(text) {
-  const r = { title: '', due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, deadline: null, chips: [] };
-  let s = ' ' + text + ' ', aft = false;
-  const take = (re, fn, g) => { s = s.replace(new RegExp('(^|\\s)(?:' + re + ')(?=\\s|$|[,.!?;])', g ? 'gi' : 'i'), (...a) => fn(a.slice(2, -2)) === false ? a[0] : ' '); };
+  const r = { title: '', due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, deadline: null, chips: [], marks: [] };
+  // Erkannte Stellen werden durch gleich viele Leerzeichen ersetzt. So bleiben die Positionen gleich, und r.marks sagt,
+  // wo im Text etwas erkannt wurde: [von, bis, Art] mit Art 'd' für Datum, Zeit, Wiederholung, Frist und 'o' für den Rest
+  let s = ' ' + text + ' ', aft = false, K = 'o';
+  const take = (re, fn, g) => { s = s.replace(new RegExp('(^|\\s)(?:' + re + ')(?=\\s|$|[,.!?;])', g ? 'gi' : 'i'), (...a) => { if (fn(a.slice(2, -2)) === false) return a[0]; const o = a[a.length - 2]; r.marks.push([o + a[1].length - 1, o + a[0].length - 1, K]); return ' '.repeat(a[0].length); }); };
   // Frist in geschweiften Klammern, wie in Todoist: {Freitag}, {31.1.}
-  s = s.replace(/\{([^{}\n]{1,40})\}/, (m, x) => { const q = parse('x ' + x); if (q.title !== 'x' || !q.due) return m; r.deadline = q.due; return ' '; });
+  s = s.replace(/\{([^{}\n]{1,40})\}/, (m, x, o) => { const q = parse('x ' + x); if (q.title !== 'x' || !q.due) return m; r.deadline = q.due; r.marks.push([o - 1, o - 1 + m.length, 'd']); return ' '.repeat(m.length); });
   // „alle! 3 Tage“ oder „jeden! Montag“ zählt ab Erledigung (Todoist schreibt every!)
-  s = s.replace(/(^|\s)(alle|jeden|jede|jedes|every)!(?=\s)/gi, (m, a, w) => { aft = true; return a + w; });
+  s = s.replace(/(^|\s)(alle|jeden|jede|jedes|every)!(?=\s)/gi, (m, a, w) => { aft = true; return a + w + ' '; });
   take('p([1-4])', g => { r.prio = +g[0]; });
   take('!!([1-4])', g => { r.prio = +g[0]; });
   for (const p of projList().slice().sort((a, b) => String(b.name).length - String(a.name).length)) { if (r.proj) break; if (p.name) take('#' + reEsc(String(p.name)), () => { r.proj = p.id; }); }
   if (!r.proj) take('#(eingang|inbox)', () => { r.proj = 'inbox'; });
   if (!r.proj) take('#([^\\s#@]+)', g => { r.projNew = g[0].slice(0, 60); });
   take('@([^\\s#@]+)', g => { const l = g[0].slice(0, 40); if (!r.labels.includes(l)) r.labels.push(l); }, true);
+  K = 'd';
   take('(?:alle|every)\\s+(\\d{1,3})\\s+(tage|wochen|monate|jahre|days|weeks|months|years)', g => { r.recur = { n: +g[0], u: UNIT[g[1].toLowerCase()] }; });
   take('(?:jeden|every)\\s+(?:werktag|weekday)|werktags|weekdays', () => { r.recur = { n: 1, u: 'wd' }; });
   take('(?:jeden|jede|jedes|every)\\s+(tag|woche|monat|jahr|day|week|month|year)', g => { r.recur = { n: 1, u: UNIT[g[0].toLowerCase()] }; });
@@ -469,7 +472,8 @@ function parse(text) {
   take('(?:um\\s+)?([01]?\\d|2[0-3])(?:\\.([0-5]\\d))?\\s*uhr', g => { r.time = pad(+g[0]) + ':' + (g[1] || '00'); });
   take('(?:at\\s+)?(1[0-2]|0?[1-9])(?::([0-5]\\d))?\\s*(am|pm)', g => { let h = +g[0] % 12; if (g[2].toLowerCase() === 'pm') h += 12; r.time = pad(h) + ':' + (g[1] || '00'); });
   r.title = s.replace(/\s+/g, ' ').trim();
-  if (!r.title) return { ...r, title: text.trim(), due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, deadline: null, chips: [] };
+  if (!r.title) return { ...r, title: text.trim(), due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, deadline: null, chips: [], marks: [] };
+  r.marks.sort((a, b) => a[0] - b[0]);
   if (r.recur && !r.due) r.due = recStart(r.recur);
   if (r.time && !r.due) r.due = today();
   if (r.recur && (r.recur.u === 'm' || r.recur.u === 'y')) r.recur.day = pd(r.due).getDate();
@@ -1064,7 +1068,7 @@ $('#q').addEventListener('input', e => { const q = e.target.value.trim(); if (q)
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { addRecentQ(e.target.value); document.body.classList.remove('nav'); e.target.blur(); } if (e.key === 'Escape') { e.target.value = ''; e.target.dispatchEvent(new Event('input')); e.target.blur(); } });
 
 /* ---------- Schnelleingabe ---------- */
-const qa = $('#qa'), qaT = $('#qaT'), qaD = $('#qaD');
+const qa = $('#qa'), qaT = $('#qaT'), qaD = $('#qaD'), qaHl = $('#qaHl');
 let qaDef = {}, touched = {};
 const viewDef = () => { if (QUICK) return {}; const v = S.view; return v.k === 'proj' ? { project: v.id } : v.k === 'today' ? { due: today() } : v.k === 'label' ? { labels: [v.id] } : {}; };
 function openQA(def) {
@@ -1084,7 +1088,20 @@ function fillQA() {
   const qs = qaDef.section && $('#qaProj').value === qaDef.project && secsOf(S.projects.get(qaDef.project)).find(x => x.id === qaDef.section); if (qs) chips.push([I.sec, qs.name]);
   $('#qaChips').innerHTML = chips.map(([ic, t]) => `<span class="chip">${ic}${esc(t)}</span>`).join('');
   $('#qaGo').disabled = !qaT.value.trim();
+  qaMark(qaT.value, p.marks); qaEmpty();
 }
+function qaEmpty() { for (const id of ['#qaDue', '#qaTime']) { const i = $(id); i.parentElement.classList.toggle('empty', !i.value); } }
+for (const id of ['#qaDue', '#qaTime']) for (const ev of ['input', 'change', 'blur']) $(id).addEventListener(ev, qaEmpty);
+// Erkannte Datums- und Zeitangaben im Eingabefeld rot hinterlegen (wie in Todoist). Dafür liegt hinter dem Feld
+// eine unsichtbare Kopie des Texts, in der nur die Markierungen zu sehen sind.
+function qaMark(v, marks) {
+  let h = '', at = 0;
+  for (const [a, b, k] of marks) { if (k !== 'd' || a < at) continue; h += esc(v.slice(at, a)) + '<mark>' + esc(v.slice(a, b)) + '</mark>'; at = b; }
+  qaHl.innerHTML = at ? h + esc(v.slice(at)) : '';
+  qaHl.scrollLeft = qaT.scrollLeft;
+}
+const qaSync = () => { qaHl.scrollLeft = qaT.scrollLeft; };
+for (const ev of ['scroll', 'keyup', 'select', 'focus', 'pointerup']) qaT.addEventListener(ev, qaSync);
 qaT.addEventListener('input', fillQA);
 for (const [id, k] of [['qaDue', 'due'], ['qaTime', 'time'], ['qaPrio', 'prio'], ['qaProj', 'proj'], ['qaRec', 'rec']]) $('#' + id).addEventListener('change', () => { touched[k] = 1; });
 $('#qaCancel').onclick = () => QUICK ? nativeMsg('close') : qa.close();
@@ -3476,6 +3493,28 @@ ms.addEventListener('click', e => {
   if (e.target === ms) msSheet.hide();
 });
 ms.addEventListener('focusin', e => { if (e.target.matches('textarea,input:not([type=date]):not([type=file])')) msSheet.expand(); });
+// iOS schiebt beim Öffnen der Tastatur die ganze Seite nach oben, und unten verankerte Fenster rutschen mit: Der Titel
+// verschwand dann oben aus dem Bild. Solange die Tastatur offen ist, passt sich das offene Fenster deshalb genau in den
+// sichtbaren Bereich über der Tastatur ein, und das Feld mit dem Cursor wird darin sichtbar gehalten.
+const VV = window.visualViewport;
+function kbFit() {
+  if (!VV) return;
+  const up = innerHeight - VV.height > 120 && sheetMode();
+  for (const d of [ms, pjs, qa]) {
+    const on = up && d.open;
+    if (on) { d.style.setProperty('--vt', VV.offsetTop + 'px'); d.style.setProperty('--vh', VV.height + 'px'); d.style.setProperty('--vb', Math.max(0, innerHeight - VV.offsetTop - VV.height) + 'px'); }
+    if (on !== d.classList.contains('kb')) { d.classList.toggle('kb', on); if (!on) for (const k of ['--vt', '--vh', '--vb']) d.style.removeProperty(k); }
+  }
+  if (up) requestAnimationFrame(kbShow);
+}
+function kbShow() {
+  const a = document.activeElement, sc = a?.closest?.('#msScroll,#qa'); if (!sc || !sc.closest('.kb')) return;
+  const r = a.getBoundingClientRect(), b = sc.getBoundingClientRect(), foot = sc.id === 'msScroll' ? $('#msNoteF').offsetHeight || 0 : 0;
+  if (r.top < b.top + 8) sc.scrollTop -= b.top + 8 - r.top;
+  else if (r.bottom > b.bottom - foot - 12) sc.scrollTop += Math.min(r.top - b.top - 8, r.bottom - (b.bottom - foot - 12));
+}
+VV?.addEventListener('resize', kbFit); VV?.addEventListener('scroll', kbFit);
+for (const d of [ms, pjs, qa]) d.addEventListener('close', kbFit);
 $('#msClose').onclick = () => msSheet.hide();
 ms.addEventListener('cancel', e => { e.preventDefault(); msSheet.hide(); });
 ms.addEventListener('close', () => { if (S.open) flush('tasks/' + S.open); S.open = null; msNoteIn.value = ''; $('#msNoteGo').hidden = !pendFile; });

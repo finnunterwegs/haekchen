@@ -92,12 +92,12 @@
 
 <dialog id="qa" aria-label="Neue Aufgabe">
  <form id="qaf" autocomplete="off">
-  <input id="qaT" class="qt" type="text" placeholder="z. B. Zahnarzt anrufen morgen 9 Uhr p1 #Gesundheit" aria-label="Aufgabe" enterkeyhint="done">
+  <div class="qtw"><div class="qt qthl" id="qaHl" aria-hidden="true"></div><input id="qaT" class="qt" type="text" placeholder="z. B. Zahnarzt anrufen morgen 9 Uhr p1 #Gesundheit" aria-label="Aufgabe" enterkeyhint="done"></div>
   <textarea id="qaD" class="qd" rows="2" placeholder="Beschreibung" aria-label="Beschreibung"></textarea>
   <div class="chips" id="qaChips"></div>
   <div class="ctr">
-   <label>Datum<input id="qaDue" type="date"></label>
-   <label>Uhrzeit<input id="qaTime" type="time"></label>
+   <label data-ph="Kein Datum">Datum<input id="qaDue" type="date"></label>
+   <label data-ph="Keine Uhrzeit">Uhrzeit<input id="qaTime" type="time"></label>
    <label>Wiederholen<select id="qaRec"></select></label>
    <label>Priorität<select id="qaPrio"><option value="1">Priorität 1</option><option value="2">Priorität 2</option><option value="3">Priorität 3</option><option value="4" selected>Priorität 4</option></select></label>
    <label>Projekt<select id="qaProj"></select></label>
@@ -164,7 +164,7 @@
  <div class="msc" id="msScroll">
   <div class="mscard">
    <button type="button" class="mspar" id="msPar" hidden></button>
-   <div class="mstl"><button class="chk p4" type="button" id="msChk" aria-label="Erledigen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg></button><textarea id="msTitle" rows="1" aria-label="Titel" enterkeyhint="done"></textarea></div>
+   <div class="mstl"><button class="chk p4" type="button" id="msChk" aria-label="Erledigen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg></button><textarea id="msTitle" rows="1" aria-label="Titel" enterkeyhint="done" autocomplete="off"></textarea></div>
    <div class="msr msdesc"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10.5h16M4 15h16M4 19.5h10"/></svg><div class="msdw"><div class="msdv" id="msDescV" role="button" tabindex="0" aria-label="Beschreibung bearbeiten"></div><textarea id="msDesc" rows="2" placeholder="Beschreibung" aria-label="Beschreibung" hidden></textarea><button type="button" class="msmore" id="msDescM" hidden>Mehr anzeigen</button></div></div>
    <button type="button" class="msr" id="msProjR" aria-haspopup="dialog" aria-label="Projekt ändern"><span class="msi" id="msProjI"></span><span class="msv" id="msProjV"></span></button>
    <button type="button" class="msr" id="msDueR"><span class="msi" id="msDueI"></span><span class="msv" id="msDueV"></span></button>
@@ -183,7 +183,7 @@
   <div class="mssh"><h3>Unteraufgaben<i id="msSubN"></i></h3><button type="button" class="msib" id="msSubT" aria-label="Unteraufgaben einklappen" aria-expanded="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><button type="button" class="msib" id="msSubP" aria-label="Unteraufgabe hinzufügen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div class="mscard msl" id="msSubC">
    <ul id="msSubs"></ul>
-   <form id="msSubF" autocomplete="off"><button type="button" class="msaddl" id="msSubAdd"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Unteraufgabe hinzufügen</span></button><input id="msSubIn" type="text" placeholder="Unteraufgabe" aria-label="Unteraufgabe hinzufügen" enterkeyhint="done" hidden></form>
+   <form id="msSubF" autocomplete="off"><button type="button" class="msaddl" id="msSubAdd"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Unteraufgabe hinzufügen</span></button><input id="msSubIn" type="text" autocomplete="off" placeholder="Unteraufgabe" aria-label="Unteraufgabe hinzufügen" enterkeyhint="done" hidden></form>
   </div>
   <div id="msNotesW" hidden>
    <div class="mssh"><h3 id="msNotesH">Kommentare</h3></div>
@@ -194,7 +194,7 @@
   <div class="msfn" id="msFileName"></div>
   <div class="mspill">
    <label class="msatt" aria-label="Datei oder Foto anhängen"><input type="file" id="msFile" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 01-7-7l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.4 8.4a1.7 1.7 0 01-2.4-2.4l7.6-7.6"/></svg></label>
-   <textarea id="msNoteIn" rows="1" placeholder="Kommentieren" aria-label="Kommentar schreiben"></textarea>
+   <textarea id="msNoteIn" rows="1" autocomplete="off" placeholder="Kommentieren" aria-label="Kommentar schreiben"></textarea>
    <button type="submit" id="msNoteGo" aria-label="Kommentar senden" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
   </div>
  </form>
