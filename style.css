@@ -15,8 +15,9 @@
 --fld0:light-dark(hsl(var(--h) 40% 95%),hsl(var(--h) 18% 14%));--tabbg:light-dark(hsl(var(--h) 60% 99% / .78),hsl(var(--h) 20% 15% / .74));--swc:light-dark(hsl(var(--h) 35% 94%),hsl(var(--h) 18% 15%));
 /* Hyperbloom: weiche, leuchtende Farbflächen und Körnung hinter der App */
 --bloom:radial-gradient(75% 55% at 105% -5%,light-dark(hsl(var(--h2) 100% 80% / .55),hsl(var(--h2) 90% 50% / .32)),transparent 70%),radial-gradient(70% 50% at -10% 42%,light-dark(hsl(var(--h) 100% 80% / .5),hsl(var(--h) 90% 52% / .3)),transparent 72%),radial-gradient(90% 55% at 70% 112%,light-dark(hsl(var(--h3) 100% 78% / .45),hsl(var(--h3) 90% 50% / .28)),transparent 70%);
---grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch' result='f'/%3E%3CfeColorMatrix in='f' values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.250 -0.500' result='g'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011' numOctaves='2' seed='7' stitchTiles='stitch' result='m'/%3E%3CfeColorMatrix in='m' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.4 -.55'/%3E%3CfeComposite in='g' operator='in'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E");
---grain-d:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch' result='f'/%3E%3CfeColorMatrix in='f' values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 0.688 -0.275' result='g'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011' numOctaves='2' seed='7' stitchTiles='stitch' result='m'/%3E%3CfeColorMatrix in='m' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.4 -.55'/%3E%3CfeComposite in='g' operator='in'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E");
+/* Körnung: --noise und --noise-d erzeugt das Skript oben in index.html */
+--grain:var(--noise,none);
+--grain-d:var(--noise-d,none);
 --dbloom:radial-gradient(95% 50% at 100% 0%,light-dark(hsl(var(--h2) 100% 86% / .38),hsl(var(--h2) 75% 42% / .16)),transparent 72%),radial-gradient(85% 45% at 0% 100%,light-dark(hsl(var(--h3) 100% 86% / .32),hsl(var(--h3) 75% 42% / .13)),transparent 72%);
 --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
 :root[data-th=classic]{--bg:light-dark(#ffffff,#141517);--side:light-dark(#e9eaec,#1b1c1f);--ink:light-dark(#0b0b0c,#ececee);
@@ -29,7 +30,7 @@
 :root[data-grain="0"]{--grain:none;--grain-d:none}
 body::before,body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none}
 body::before{background:var(--bloom)}
-body::after{background:var(--grain);opacity:.5}
+body::after{background:var(--grain);opacity:.5;--gm:radial-gradient(48% 34% at 18% 22%,#000,transparent),radial-gradient(42% 30% at 86% 64%,#000,transparent),radial-gradient(55% 26% at 40% 96%,#000,transparent),linear-gradient(rgb(0 0 0/.5),rgb(0 0 0/.5));-webkit-mask-image:var(--gm);mask-image:var(--gm)}
 :root:not([data-th=classic]) #side{background:color-mix(in srgb,var(--side) 70%,transparent)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -44,7 +45,7 @@ svg{flex:none}
 /* sidebar */
 #side{background:var(--side);display:flex;flex-direction:column;gap:2px;padding:calc(14px + var(--st)) 12px calc(12px + var(--sb)) calc(12px + var(--sl));overflow-y:auto}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px;padding:4px 8px 14px;letter-spacing:-.01em}
-.logo{width:30px;height:30px;border-radius:9px;background:var(--grain) 0 0/80px 80px,var(--accg);box-shadow:inset 0 -2px 6px rgb(40 0 120/.25);display:grid;place-items:center;color:#fff;flex:none}
+.logo{width:30px;height:30px;border-radius:9px;background:var(--grain),var(--accg);box-shadow:inset 0 -2px 6px rgb(40 0 120/.25);display:grid;place-items:center;color:#fff;flex:none}
 .logo svg{width:20px;height:20px;stroke-width:3}
 .add{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:500;width:100%}
 .add svg{color:var(--acc)}
@@ -199,7 +200,7 @@ ul{list-style:none;margin:0;padding:0}
 /* dialogs */
 dialog{border:0;padding:0;border-radius:16px;background:var(--bg);color:var(--ink);width:min(640px,calc(100vw - 32px));max-height:calc(100% - 48px);box-shadow:0 24px 70px rgb(0 0 0/.28)}
 dialog::backdrop{background:rgb(10 10 12/.42)}
-#qa{margin-top:12vh}
+#qa{margin-top:12vh;overscroll-behavior:contain}
 .qt{width:100%;border:0;background:none;font-size:18px;font-weight:500;color:var(--ink);padding:18px 20px 4px;outline:none}
 .qtw{position:relative}
 .qtw>input{position:relative}
@@ -1112,3 +1113,10 @@ dialog,dialog#ms,dialog#pjs{background-image:var(--dbloom),var(--grain-d)}
 .hint.errmsg{color:var(--late);font-weight:500}
 #shr ul{list-style:disc}#shr ul li::marker{color:var(--mute)}
 #shr a{color:var(--acc-ink);font-weight:500}
+
+/* Offline-Hinweis */
+#net{position:fixed;left:50%;top:calc(var(--st) + 8px);z-index:55;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--ink);background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 6px 20px rgb(0 0 0/.14),0 0 0 1px var(--line);transform:translate(-50%,calc(-100% - 12px - var(--st)));opacity:0;transition:transform .4s cubic-bezier(.3,1.3,.5,1),opacity .25s;pointer-events:none}
+#net.on{transform:translate(-50%,0);opacity:1}
+#net i{width:8px;height:8px;border-radius:50%;background:var(--late);flex:none}
+#net.back i{background:var(--ok)}
+body.offl .top h1::after{content:"Offline";display:inline-block;vertical-align:middle;margin-left:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:0;line-height:1.3;color:var(--late);background:color-mix(in srgb,var(--late) 14%,transparent)}

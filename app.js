@@ -770,7 +770,7 @@ function renderMain() {
       + `<section class="bsec"><div class="bsh"><span class="bsht">Produktivität</span></div><div class="bcard"><ul class="blist">${act('gostats', I.chart, 'Statistik')}${act('goact', I.pulse, 'Aktivität')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">Wischen in Listen</span></div><div class="bcard"><ul class="blist">${swSel('r', 'Nach rechts wischen')}${swSel('l', 'Nach links wischen')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">App</span></div><div class="bcard"><ul class="blist">${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}</ul></div></section>`
-      + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}<li><button class="nv danger" type="button" data-act="wipe">${I.trash}<span>Alle Aufgaben löschen</span></button></li></ul></div></section>`;
+      + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}<li><button class="nv danger" type="button" data-act="wipe">${I.trash}<span>Alle Aufgaben löschen</span></button></li><li><button class="nv danger" type="button" data-act="wipeall">${I.trash}<span>Alles löschen, auch Projekte</span></button></li></ul></div></section>`;
   } else if (v.k === 'search') {
     title = 'Suchen'; sub = v.q ? '„' + v.q + '“' : ''; tk = 'search';
     tools = `<label class="msrch">${I.search}<input id="mq" type="search" placeholder="Aufgaben und Projekte" aria-label="Aufgaben und Projekte durchsuchen" autocomplete="off" enterkeyhint="search" value="${esc(v.q)}"></label>`;
@@ -1070,7 +1070,7 @@ $('#list').addEventListener('click', e => {
   if (act === 'caltoday') { S.calMon = today().slice(0, 7); S.calSel = today(); renderMain(); return; }
   if (act === 'addsec') { openSec(S.view.id, null); return; }
   if (act === 'bk') { $('#bkBtn').click(); return; }
-  if (act === 'wipe') { wipeAll(); return; }
+  if (act === 'wipe' || act === 'wipeall') { wipeAll(act === 'wipeall'); return; }
   if (act === 'gostats') { go({ k: 'stats' }); return; }
   if (act === 'goact') { go({ k: 'act' }); return; }
   if (act === 'pcopen') { openPc(a.dataset.p); return; }
@@ -1548,26 +1548,37 @@ function ask(msg, ok, hold = 0) { return new Promise(res => { const b = $('#cfOk
 
 /* ---------- Alle Aufgaben löschen ---------- */
 // Offene und erledigte Aufgaben (auch im Archiv) samt ihren Dateien. Projekte, Projekt-Kommentare, Filter und Einstellungen bleiben.
+// Mit full (Knopf „Alles löschen, auch Projekte“) gehen zusätzlich alle Projekte samt Abschnitten und Projekt-Kommentaren;
+// übrig bleibt ein leerer Eingang, Filter und Einstellungen bleiben.
 // Ein neuer Todoist-Import holt danach alles frisch, weil Häkchen die Aufgaben nicht mehr kennt.
 let wiping = false;
-async function wipeAll() {
+async function wipeAll(full = false) {
   if (wiping) return;
   if (!fs || !S.uid || !S.loaded || !ARC.idxReady) { toast('Noch nicht verbunden. Versuch es gleich noch einmal.'); return; }
   await loadArchive();
   if (ARC.failSig) { toast('Die erledigten Aufgaben lassen sich gerade nicht laden. Prüfe die Verbindung.'); return; }
-  const live = all().filter(t => !isPcT(t)), arc = arcOnly().filter(t => !isPcT(t)), n = live.length + arc.length;
-  if (!n) { toast('Es gibt keine Aufgaben zum Löschen.'); return; }
+  const take = t => full || !isPcT(t);
+  const live = all().filter(take), arc = arcOnly().filter(take), projs = full ? projList() : [];
+  const n = live.filter(t => !isPcT(t)).length + arc.filter(t => !isPcT(t)).length;
+  if (!n && !projs.length && !live.length) { toast(full ? 'Es gibt nichts zum Löschen.' : 'Es gibt keine Aufgaben zum Löschen.'); return; }
   const files = new Map(); for (const t of [...live, ...arc]) for (const x of notesOf(t)) if (x.file?.id) files.set(x.file.id, x.file.n || 1);
-  if (!await ask(`Alle ${fmtN(n)} Aufgaben endgültig löschen, offene und erledigte${files.size ? ', mit ' + pl(files.size, 'Datei', 'Dateien') : ''}? Projekte bleiben.`, 'Alle löschen')) return;
+  const fl = files.size ? ', mit ' + pl(files.size, 'Datei', 'Dateien') : '';
+  const what = [projs.length && pl(projs.length, 'Projekt', 'Projekte'), n && pl(n, 'Aufgabe', 'Aufgaben')].filter(Boolean).join(' und ') || 'Die Projekt-Kommentare';
+  if (full) { if (!await ask(`Alles endgültig löschen: ${what}, offen und erledigt${fl}? Übrig bleibt ein leerer Eingang.`, 'Alles löschen')) return; }
+  else if (!await ask(`Alle ${fmtN(n)} Aufgaben endgültig löschen, offene und erledigte${fl}? Projekte bleiben.`, 'Alle löschen')) return;
   // Zweite Rückfrage, weil sich das nicht rückgängig machen lässt
-  if (!await ask(`Wirklich? ${pl(n, 'Aufgabe', 'Aufgaben')} werden gelöscht und lassen sich nicht wiederherstellen.`, 'Endgültig löschen', 900)) return;
+  const one = !projs.length && n === 1;
+  if (!await ask(`Wirklich? ${full ? what : pl(n, 'Aufgabe', 'Aufgaben')} ${one ? 'wird' : 'werden'} gelöscht und ${one ? 'lässt' : 'lassen'} sich nicht wiederherstellen.`, 'Endgültig löschen', 900)) return;
   wiping = true;
   try {
-    if (dd.open) dd.close(); if (ms.open) ms.close();
+    if (dd.open) dd.close(); if (ms.open) ms.close(); if (pcd.open) pcd.close();
     const refs = live.map(t => fb.doc(fs, 'users', S.uid, 'tasks', t.id));
+    for (const p of projs) refs.push(fb.doc(fs, 'users', S.uid, 'projects', p.id));
     for (const cid of Object.keys(ARC.idx)) refs.push(arcRef(cid));
     for (const [id, k] of files) for (let i = 0; i < k; i++) refs.push(fileRef(id, i));
-    for (const t of live) { S.tasks.delete(t.id); const k = 'tasks/' + t.id; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); S.sel?.delete(t.id); }
+    const drop = (c, id) => { const k = c + '/' + id; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); };
+    for (const t of live) { S.tasks.delete(t.id); drop('tasks', t.id); S.sel?.delete(t.id); }
+    for (const p of projs) { S.projects.delete(p.id); drop('projects', p.id); }
     for (const id of files.keys()) fileCache.delete(id);
     for (let i = 0; i < refs.length; i += 450) {
       const b = fb.writeBatch(fs); for (const r of refs.slice(i, i + 450)) b.delete(r);
@@ -1575,7 +1586,8 @@ async function wipeAll() {
       b.commit().catch(fail);
     }
     resetArc(); ARC.idxReady = true; ARC.loaded = true;
-    bump(); render(); toast(pl(n, 'Aufgabe', 'Aufgaben') + ' gelöscht');
+    if (full) toolsKey = '';
+    bump(); render(); toast(full ? 'Alles gelöscht' : pl(n, 'Aufgabe', 'Aufgaben') + ' gelöscht');
   } finally { wiping = false; }
 }
 
@@ -3510,17 +3522,18 @@ const standalone = matchMedia('(display-mode: standalone)').matches || navigator
 $('#instBtn').hidden = standalone || NATIVE;
 $('#instBtn').onclick = () => { document.body.classList.remove('nav'); $('#inst').showModal(); };
 $('#instClose').onclick = () => $('#inst').close();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 /* ---------- Zum Aktualisieren herunterziehen ---------- */
 // Ganz oben nach unten ziehen: Ein Kreis kommt herein und dreht sich mit. Beim Loslassen lädt die Seite neu und holt dabei auch eine neue App-Version.
 // Nach dem Neuladen dreht sich der Kreis weiter, bis die Aufgaben da sind, statt kurz den Ladebildschirm zu zeigen.
-const PTRT = 72, scEl = $('#scroller'); let pt = null, ptrBusy = false;
+// PTRT: so weit muss der Kreis gezogen werden (etwa 210 px Fingerweg), damit niemand aus Versehen neu lädt. PTRH: dort dreht er sich danach.
+const PTRT = 100, PTRH = 72, scEl = $('#scroller'); let pt = null, ptrBusy = false;
 const ptr = Object.assign(document.createElement('div'), { id: 'ptr', innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 11-2.4-5.5"/><path d="M19.5 4.5V9H15"/></svg>' });
 ptr.setAttribute('aria-hidden', 'true'); document.body.append(ptr);
 function ptrDone() { document.documentElement.classList.remove('ptrboot'); }
 setTimeout(ptrDone, 6000);
-const ptrSet = p => { ptr.style.setProperty('--pp', p.toFixed(1) + 'px'); ptr.style.setProperty('--pq', Math.min(1, p / PTRT).toFixed(3)); };
+const ptrSet = (p, q = Math.min(1, p / PTRT)) => { ptr.style.setProperty('--pp', p.toFixed(1) + 'px'); ptr.style.setProperty('--pq', q.toFixed(3)); };
 function ptrBack() { ptr.classList.add('back'); ptr.classList.remove('arm'); ptrSet(0); setTimeout(() => { if (!pt) ptr.classList.remove('back'); }, 340); }
 scEl.addEventListener('touchstart', e => {
   pt = null;
@@ -3536,20 +3549,52 @@ scEl.addEventListener('touchmove', e => {
     pt.on = true; pt.y += 10; ptr.classList.remove('back');
   }
   if (sw?.on || dg || e.touches.length !== 1) { pt = null; ptrBack(); return; }
-  const d = Math.max(0, t.clientY - pt.y); pt.p = d < 160 ? d * .6 : 96 + (d - 160) * .2;
+  const d = Math.max(0, t.clientY - pt.y); pt.p = d < 240 ? d * .5 : 120 + (d - 240) * .18;
   ptrSet(pt.p);
   const arm = pt.p >= PTRT; if (arm !== ptr.classList.contains('arm')) { ptr.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} }
 }, { passive: true });
 const ptrEnd = e => { const p = pt; pt = null; if (!p?.on) return; if (e.type === 'touchend' && p.p >= PTRT) ptrGo(); else ptrBack(); };
 scEl.addEventListener('touchend', ptrEnd); scEl.addEventListener('touchcancel', ptrEnd);
 async function ptrGo() {
-  ptrBusy = true; ptr.classList.add('back', 'go', 'arm'); ptrSet(PTRT);
+  ptrBusy = true; ptr.classList.add('back', 'go', 'arm'); ptrSet(PTRH, 1);
   // Offene Änderungen landen im lokalen Speicher von Firestore und werden nach dem Neuladen gesendet
   for (const k of [...dirty]) flush(k);
   try { const reg = await navigator.serviceWorker?.getRegistration(); await Promise.race([reg?.update(), new Promise(r => setTimeout(r, 1500))]); } catch {}
   try { sessionStorage.setItem('hk.ptr', '1'); } catch {}
   setTimeout(() => location.reload(), 250);
 }
+
+/* ---------- Offline ---------- */
+// Offline läuft alles weiter: Die App kommt aus dem Service Worker, die Aufgaben aus dem lokalen Speicher von Firestore.
+// Änderungen sammelt Firestore und überträgt sie von selbst, sobald wieder Netz da ist. Hier nur die Anzeige dazu.
+const net = Object.assign(document.createElement('div'), { id: 'net' }); net.setAttribute('role', 'status'); document.body.append(net);
+let netT = 0, netWas = navigator.onLine;
+function netShow() {
+  const on = navigator.onLine; document.body.classList.toggle('offl', !on); clearTimeout(netT);
+  if (!on) { net.className = 'on'; net.innerHTML = '<i></i>Offline · Änderungen werden später übertragen'; netT = setTimeout(() => net.classList.remove('on'), 4000); }
+  else if (!netWas) { net.className = 'on back'; net.innerHTML = '<i></i>Wieder online · wird abgeglichen'; netT = setTimeout(() => net.classList.remove('on'), 2600); }
+  netWas = on;
+}
+addEventListener('offline', netShow);
+addEventListener('online', () => { netShow(); updCheck(); });
+if (!navigator.onLine) netShow();
+
+/* ---------- Neue Version automatisch übernehmen ---------- */
+// Beim Zurückkehren in die App und beim Wiederverbinden fragt der Service Worker nach einer neuen Version.
+// Ist eine da, lädt Häkchen neu, sobald gerade nichts offen ist: kein Fenster, kein Eingabefeld, kein Ziehen, ein paar Sekunden keine Berührung.
+const UPD = { had: !!navigator.serviceWorker?.controller, ready: false, at: 0, touch: 0 };
+navigator.serviceWorker?.addEventListener('controllerchange', () => { if (UPD.had) { UPD.ready = true; updTry(); } UPD.had = true; });
+function updCheck() { if (!navigator.onLine || Date.now() - UPD.at < 30e3) return; UPD.at = Date.now(); navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); }
+const updIdle = () => !document.querySelector('dialog[open]') && !document.querySelector('.mnu:popover-open,.ppk:popover-open') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !dg && !sw?.on && !pt?.on && !S.sel && !dirty.size;
+function updTry(now) {
+  if (!UPD.ready || ptrBusy || document.visibilityState !== 'visible' || !updIdle() || (!now && Date.now() - UPD.touch < 6000)) return;
+  ptrBusy = true; try { sessionStorage.setItem('hk.ptr', '1'); sessionStorage.setItem('hk.upd', '1'); } catch {}
+  setTimeout(() => location.reload(), 150);
+}
+for (const ev of ['pointerdown', 'keydown', 'input']) addEventListener(ev, () => { UPD.touch = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { updTry(true); updCheck(); } });
+setInterval(() => { updTry(); if (document.visibilityState === 'visible' && Date.now() - UPD.at > 20 * 60e3) updCheck(); }, 4000);
+try { if (sessionStorage.getItem('hk.upd')) { sessionStorage.removeItem('hk.upd'); setTimeout(() => toast('Häkchen ist auf dem neuesten Stand'), 1500); } } catch {}
 
 /* ---------- Aufgabe auf dem Handy (wie in Todoist) ---------- */
 // Öffnet halb hoch, lässt sich ganz hochziehen und nach unten wegwischen. Unten bleibt das Kommentarfeld stehen.
@@ -3736,6 +3781,39 @@ function kbShow() {
   else if (r.bottom > b.bottom - foot - 12) sc.scrollTop += Math.min(r.top - b.top - 8, r.bottom - (b.bottom - foot - 12));
 }
 VV?.addEventListener('resize', kbFit); VV?.addEventListener('scroll', kbFit);
+// Ist ein Fenster offen (z. B. „Neue Aufgabe“), darf ein Wischen daneben oder auf einer Stelle, an der es nichts zu
+// scrollen gibt, weder die Liste dahinter bewegen noch (iPhone mit offener Tastatur) die ganze Seite verschieben.
+// Dann lief das Fenster nämlich gegen den Finger. Entschieden wird einmal am Anfang jeder Wischbewegung.
+let lk = null;
+const topModal = () => { const a = [...document.querySelectorAll('dialog[open]')]; for (let i = a.length - 1; i >= 0; i--) { try { if (a[i].matches(':modal')) return a[i]; } catch { return a[i]; } } return null; };
+const canScroll = (g, d, dx, dy) => {
+  const h = Math.abs(dx) > Math.abs(dy);
+  for (let n = g; n && n !== document.body; n = n.parentElement) {
+    if (n.id !== 'scroller') {
+      const c = getComputedStyle(n);
+      if (h ? /auto|scroll/.test(c.overflowX) && n.scrollWidth > n.clientWidth + 1 && (dx > 0 ? n.scrollLeft > 0 : n.scrollLeft + n.clientWidth < n.scrollWidth - 1)
+        : /auto|scroll/.test(c.overflowY) && n.scrollHeight > n.clientHeight + 1 && (dy > 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1)) return true;
+    }
+    if (n === d || n.hasAttribute('popover')) break;
+  }
+  return false;
+};
+document.addEventListener('touchstart', e => { const t = e.touches[0]; lk = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, m: '' } : null; }, { passive: true, capture: true });
+document.addEventListener('touchmove', e => {
+  if (!lk || e.touches.length !== 1) return;
+  if (!lk.m) {
+    const d = topModal(); if (!d) { lk = null; return; }
+    const t = e.touches[0], dx = t.clientX - lk.x, dy = t.clientY - lk.y; if (!dx && !dy) return;
+    const g = e.target, f = g.closest?.('textarea,input');
+    if (g.closest?.('input[type=range]') || (f && f === document.activeElement && f.tagName === 'TEXTAREA' && f.scrollHeight > f.clientHeight + 1)) lk.m = 'ok';
+    else {
+      const inPop = !!g.closest?.('[popover]'), r = d.getBoundingClientRect();
+      const back = !inPop && (!d.contains(g) || (g === d && (lk.x < r.left || lk.x > r.right || lk.y < r.top || lk.y > r.bottom)));
+      lk.m = !back && canScroll(g, d, dx, dy) ? 'ok' : 'no';
+    }
+  }
+  if (lk.m === 'no' && e.cancelable) e.preventDefault();
+}, { passive: false });
 for (const d of [ms, pjs, qa]) d.addEventListener('close', kbFit);
 $('#msClose').onclick = () => msSheet.hide();
 ms.addEventListener('cancel', e => { e.preventDefault(); msSheet.hide(); });

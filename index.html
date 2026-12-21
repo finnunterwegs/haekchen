@@ -19,6 +19,26 @@ window.hkTheme = function (t) {
   d.style.colorScheme = t.m === 'light' || t.m === 'dark' ? t.m : '';
 };
 try { hkTheme(JSON.parse(localStorage.getItem('hk.th') || 'null')); } catch (e) {}
+// Körnung: echtes Pixelrauschen statt eines SVG-Filters. Den rechnet Safari am iPhone grob und in Kacheln, dann
+// entstehen Würmchen und sichtbare Kästchen. Hier bekommt jedes Bildschirmpixel (bis 2x) sein eigenes Korn:
+// helle und dunkle Punkte, damit es im hellen wie im dunklen Design gleich wirkt.
+(function () {
+  try {
+    var r = Math.min(2, Math.max(1, Math.round(window.devicePixelRatio || 1))), N = 200, d = document.documentElement;
+    var mk = function (k) {
+      var c = document.createElement('canvas'); c.width = c.height = N; var x = c.getContext('2d'), im = x.createImageData(N, N), a = im.data;
+      for (var i = 0; i < a.length; i += 4) {
+        var g = (Math.random() + Math.random() + Math.random() - 1.5) * 2, v = g > 0 ? 255 : 0;
+        a[i] = a[i + 1] = a[i + 2] = v; a[i + 3] = Math.min(255, Math.abs(g) * k * 255);
+      }
+      x.putImageData(im, 0, 0);
+      var b = atob(c.toDataURL('image/png').split(',')[1]), u = new Uint8Array(b.length);
+      for (var j = 0; j < b.length; j++) u[j] = b.charCodeAt(j);
+      return '-webkit-image-set(url("' + URL.createObjectURL(new Blob([u], { type: 'image/png' })) + '") ' + r + 'x)';
+    };
+    d.style.setProperty('--noise', mk(.15)); d.style.setProperty('--noise-d', mk(.055));
+  } catch (e) {}
+})();
 // Nach „Zum Aktualisieren ziehen“ den Ladebildschirm überspringen (app.js nimmt die Klasse weg, sobald die Aufgaben da sind)
 try { if (sessionStorage.getItem('hk.ptr')) { sessionStorage.removeItem('hk.ptr'); document.documentElement.classList.add('ptrboot'); } } catch (e) {}
 </script>

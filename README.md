@@ -106,4 +106,7 @@ Eine kopierte Liste mit mehreren Zeilen wird beim Einfügen zu einzelnen Aufgabe
 - **Statistik:** Erledigte Aufgaben pro Tag und Woche, Tages- und Wochenziel und die Serie der Tage, an denen das Tagesziel erreicht wurde. Unter *Einstellungen*.
 - **Projektkommentare und Aktivität:** Über ••• in einem Projekt. Die Aktivität zeigt, was hinzugefügt, erledigt und kommentiert wurde.
 - **Wischen:** Standard: nach rechts löschen (mit Rückgängig), nach links Datum. Unter *Einstellungen* lässt sich das ändern (Erledigen, Datum, Erinnerung, Priorität, Verschieben, Löschen).
+- **Offline:** Häkchen startet ohne Netz aus dem Speicher des Geräts. Neue und geänderte Aufgaben werden gesammelt und automatisch übertragen, sobald wieder Netz da ist. Oben erscheint dann kurz ein Hinweis, neben der Überschrift steht „Offline“.
+- **Updates:** Eine neue Version lädt die App von selbst, sobald gerade nichts geöffnet ist. Ganz oben ein gutes Stück nach unten ziehen lädt sofort neu.
+- **Alles löschen:** Unter *Einstellungen → Daten* gibt es *Alle Aufgaben löschen* (Projekte bleiben) und *Alles löschen, auch Projekte*. Beides fragt zweimal nach.
 - **Aus anderen Apps:** Am iPhone legt ein Kurzbefehl im Teilen-Menü Links und Texte direkt im Eingang ab, ohne Safari zu öffnen. Er schreibt mit einem geheimen Schlüssel in `users/<ID>/inbox`; die Regel dafür steht in `firestore.rules`. Die Schritt-für-Schritt-Anleitung steht in der App unter *Einstellungen → Aus anderen Apps hinzufügen*. Außerdem öffnet `…/haekchen/?add=Text` die Schnelleingabe ausgefüllt (so teilt auch Android).
