@@ -237,7 +237,7 @@ dialog::backdrop{background:rgb(10 10 12/.42)}
 .labs button svg{width:12px;height:12px;color:var(--mute)}
 .meta-s{font-size:12px;color:var(--mute);margin-top:auto}
 
-#pdlg,#cf,#bk,#inst,#ds,#sd,#sx{width:min(480px,calc(100vw - 32px))}
+#pdlg,#cf,#bk,#inst,#ds,#sd,#sx,#td{width:min(480px,calc(100vw - 32px))}
 #pf .fl+.fl{margin-top:12px}
 textarea.in{width:100%;min-height:96px;padding:8px 10px;resize:vertical;line-height:1.4}
 .dsb{display:grid;gap:2px;margin:-4px 0 14px}
@@ -320,3 +320,25 @@ html.quick #qaf>*{flex-shrink:0}
 html.quick .qd{min-height:2.6em}
 html.quick .ctr{padding-top:10px;padding-bottom:10px}
 html.quick .foot{padding-top:10px;padding-bottom:10px}
+
+/* Todoist-Import */
+#td p{font-size:14px;color:var(--mute);margin:6px 0 10px}
+#td ol{margin:6px 0 12px;padding-left:20px;font-size:15px;display:grid;gap:4px}
+#td a{color:var(--acc-ink)}
+#tdTok{width:100%;min-height:44px;font-family:ui-monospace,Menlo,monospace;font-size:16px}
+#td .hint{display:block;font-size:13px;margin:8px 0 0}
+#td .row .hint{margin:0;flex:1 1 100%}
+#tdMsg:empty{display:none}
+.tdlog{display:flex;align-items:center;gap:10px;font-size:15px!important;color:var(--ink)!important;min-height:44px}
+.tdlog::before{content:"";flex:none;width:16px;height:16px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--acc);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#tdSum{display:grid;gap:2px}
+#tdSum[hidden]{display:none}
+.tdc{display:flex;gap:12px;align-items:flex-start;padding:10px 8px;border-radius:10px;cursor:pointer}
+.tdc:hover{background:var(--soft)}
+.tdc input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--acc)}
+.tdc span{display:grid;gap:2px;min-width:0}
+.tdc b{font-weight:500;font-size:15px}
+.tdc i{font-style:normal;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.tdres{margin:4px 0 8px;padding-left:20px;display:grid;gap:4px;font-size:15px}
+@media (prefers-reduced-motion:reduce){.tdlog::before{animation:none}}

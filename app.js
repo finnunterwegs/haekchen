@@ -42,7 +42,7 @@ const nthOf = s => Math.min(5, Math.ceil(pd(s).getDate() / 7));
 const REC = [['', 'Nie'], ['d1', 'Täglich'], ['wd1', 'Werktags'], ['w1', 'Wöchentlich'], ['w2', 'Alle 2 Wochen'], ['m1', 'Monatlich'], ['y1', 'Jährlich']];
 const recKey = r => r && r.u ? r.u + (r.n || 1) : '';
 function keyRec(k, due) { if (!k) return null; const m = String(k).match(/^(wd|mw|d|w|m|y)(\d{1,3})$/); if (!m) return null; const r = { u: m[1], n: Math.max(1, +m[2]) }; if ((r.u === 'm' || r.u === 'y') && due) r.day = pd(due).getDate(); if (r.u === 'mw' && due) r.nth = nthOf(due); return r; }
-function normR(r) { if (!r || typeof r !== 'object') return null; const x = keyRec(recKey(r)); if (!x) return null; if (Number.isInteger(r.day) && r.day > 0 && r.day < 32) x.day = r.day; if (x.u === 'mw' && Number.isInteger(r.nth) && r.nth > 0 && r.nth < 6) x.nth = r.nth; return x; }
+function normR(r) { if (!r || typeof r !== 'object') return null; const x = keyRec(recKey(r)); if (!x) return null; if (Number.isInteger(r.day) && r.day > 0 && r.day < 32) x.day = r.day; if (x.u === 'mw' && Number.isInteger(r.nth) && r.nth > 0 && r.nth < 6) x.nth = r.nth; if (r.after === true) x.after = true; return x; }
 function recText(r, due) {
   if (!r) return ''; const n = r.n || 1;
   if (r.u === 'wd') return 'werktags';
@@ -93,7 +93,8 @@ const I = {
   dots: sv('<circle cx="5.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor" stroke="none"/>'),
   note: sv('<path d="M5 5h14v10H10l-5 4z"/>'),
   file: sv('<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>'),
-  phone: sv('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>')
+  phone: sv('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>'),
+  imp: sv('<path d="M12 3v10M8 9.5l4 4 4-4"/><path d="M4 14v4a2 2 0 002 2h12a2 2 0 002-2v-4"/>')
 };
 const todayIcon = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><text x="12" y="17.2" text-anchor="middle" font-size="9.5" font-weight="600" fill="currentColor" font-family="-apple-system,system-ui,sans-serif">${d}</text></svg>`;
 const ART = `<svg viewBox="0 0 240 170" aria-hidden="true"><ellipse cx="120" cy="156" rx="84" ry="8" fill="var(--line)"/><rect x="58" y="22" width="124" height="128" rx="14" fill="var(--side)"/><rect x="58" y="22" width="124" height="128" rx="14" fill="none" stroke="var(--line)" stroke-width="2"/><rect x="92" y="12" width="56" height="20" rx="7" fill="var(--ink)"/><g stroke="var(--mute)" stroke-width="5" stroke-linecap="round" opacity=".45"><path d="M100 62h56M100 88h46M100 114h52"/></g><g fill="none" stroke-width="3"><circle cx="82" cy="62" r="8" stroke="var(--p3)"/><circle cx="82" cy="88" r="8" stroke="var(--p2)"/><circle cx="82" cy="114" r="8" stroke="var(--p4)"/></g><circle cx="176" cy="122" r="26" fill="var(--acc)"/><path d="M164 122.5l8 8 15-17" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -179,7 +180,7 @@ function writeChunks(b, list) {
   rebuildArc();
 }
 // Hängt Aufgaben an das Paket dieses Geräts für diesen Monat an (andere Geräte schreiben in eigene Pakete).
-async function addToArchive(list, delLive) {
+async function addToArchive(list, delLive, ps) {
   const mon = ymd(new Date()).slice(0, 7).replace('-', ''), base = 'c' + mon + '-' + DEV;
   let n = 1; while (ARC.idx[base + '-' + (n + 1)]) n++;
   let curC = null, size = 2;
@@ -194,7 +195,7 @@ async function addToArchive(list, delLive) {
     }
     out.push(curC); writeChunks(b, out);
     if (delLive) { for (const t of part) { S.tasks.delete(t.id); b.delete(fb.doc(fs, 'users', S.uid, 'tasks', t.id)); } bump(); }
-    b.commit().catch(fail);
+    const c = b.commit().catch(fail); if (ps) ps.push(c);
   }
 }
 // Erledigte Bäume, die seit zwei Tagen fertig sind und nicht unter einer offenen Aufgabe hängen.
@@ -518,7 +519,7 @@ function renderMain() {
     const lc = new Map(); for (const t of op) for (const l of labelsOf(t)) lc.set(l, (lc.get(l) || 0) + 1);
     if (lc.size) h += `<section class="grp"><h2>Labels</h2><ul class="blist">${[...lc.keys()].sort((a, b) => a.localeCompare(b, 'de')).map(l => nv('label', esc(l), I.tag, lc.get(l), l)).join('')}</ul></section>`;
     const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
-    h += `<section class="grp"><h2>Konto</h2><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}${act('out', I.out, 'Abmelden')}</ul><p class="bfoot"><span id="bsync"></span><br>${esc(S.email || '')}</p></section>`;
+    h += `<section class="grp"><h2>Konto</h2><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}${act('out', I.out, 'Abmelden')}</ul><p class="bfoot"><span id="bsync"></span><br>${esc(S.email || '')}</p></section>`;
   } else if (v.k === 'done') {
     title = 'Erledigt'; loadArchive();
     const pf = S.doneProj && (S.doneProj === 'inbox' || S.projects.has(S.doneProj)) ? S.doneProj : '', inP = pf ? (pf === 'inbox' ? new Set(['inbox']) : subProjs(pf)) : null;
@@ -618,6 +619,7 @@ $('#list').addEventListener('click', e => {
   if (act === 'smenu') { openSec(S.view.id, a.dataset.sid); return; }
   if (act === 'addsec') { openSec(S.view.id, null); return; }
   if (act === 'bk') { $('#bkBtn').click(); return; }
+  if (act === 'td') { tdOpen(); return; }
   if (act === 'inst') { $('#instBtn').click(); return; }
   if (act === 'out') { $('#outBtn').click(); return; }
   if (act === 'sfold') { LS.set('fold.s.' + a.dataset.sid, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
@@ -755,7 +757,7 @@ function normNotes(a) {
   return a.filter(n => n && okId(n.id)).slice(0, 300).map(n => {
     const o = { id: n.id, text: typeof n.text === 'string' ? n.text.slice(0, 15000) : '', at: typeof n.at === 'number' ? n.at : Date.now() };
     const f = n.file;
-    if (f && (okId(f.id) || httpsUrl(f.url))) o.file = { ...(okId(f.id) ? { id: f.id, n: Number.isInteger(f.n) && f.n > 0 && f.n < 60 ? f.n : 1 } : {}), ...(httpsUrl(f.url) ? { url: f.url } : {}), name: String(f.name || 'Datei').slice(0, 200), type: String(f.type || '').slice(0, 100), size: typeof f.size === 'number' ? f.size : 0 };
+    if (f && (okId(f.id) || httpsUrl(f.url))) o.file = { ...(okId(f.id) ? { id: f.id, n: Number.isInteger(f.n) && f.n > 0 && f.n < 60 ? f.n : 1 } : {}), ...(httpsUrl(f.url) ? { url: f.url } : {}), ...(f.gone === true ? { gone: true } : {}), name: String(f.name || 'Datei').slice(0, 200), type: String(f.type || '').slice(0, 100), size: typeof f.size === 'number' ? f.size : 0 };
     return o;
   }).filter(n => n.text || n.file);
 }
@@ -776,12 +778,14 @@ async function shrink(file) {
   } catch { return file; }
 }
 // Speichert eine Datei in Teilen von je 690 KB als Firestore-Dokumente (kein Firebase Storage nötig).
-function storeFile(bytes, meta) {
-  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), n = Math.max(1, Math.ceil(u.length / PART)), id = 'f' + uid();
-  for (let i = 0; i < n; i++) { const d = b64(u.subarray(i * PART, (i + 1) * PART)); fb.setDoc(fileRef(id, i), i ? { d } : { d, n, name: meta.name, type: meta.type, size: u.length, task: meta.task || null }).catch(fail); }
-  fileCache.set(id, Promise.resolve(URL.createObjectURL(new Blob([u], { type: meta.type || 'application/octet-stream' }))));
-  return { id, n, name: String(meta.name || 'Datei').slice(0, 200), type: String(meta.type || '').slice(0, 100), size: u.length };
+function putFile(bytes, meta, noCache) {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), n = Math.max(1, Math.ceil(u.length / PART)), id = 'f' + uid(), ps = [];
+  const name = String(meta.name || 'Datei').slice(0, 200), type = String(meta.type || '').slice(0, 100);
+  for (let i = 0; i < n; i++) { const d = b64(u.subarray(i * PART, (i + 1) * PART)); ps.push(fb.setDoc(fileRef(id, i), i ? { d } : { d, n, name, type, size: u.length, task: meta.task || null })); }
+  if (!noCache) fileCache.set(id, Promise.resolve(URL.createObjectURL(new Blob([u], { type: type || 'application/octet-stream' }))));
+  return { f: { id, n, name, type, size: u.length }, done: Promise.all(ps) };
 }
+const storeFile = (bytes, meta) => { const r = putFile(bytes, meta); r.done.catch(fail); return r.f; };
 function loadFile(f) {
   if (!f?.id) return Promise.resolve(httpsUrl(f?.url));
   if (fileCache.has(f.id)) return fileCache.get(f.id);
@@ -847,13 +851,13 @@ $('#dNotes').addEventListener('click', async e => {
 
 /* ---------- Projekte ---------- */
 const pdlg = $('#pdlg'); let pEdit = null;
-$('#pSw').innerHTML = PAL.map(([c, n], i) => `<label style="--c:${c}"><input type="radio" name="pc" value="${c}" aria-label="${n}"${i === 0 ? ' checked' : ''}><i></i></label>`).join('');
+const swatches = cur => $('#pSw').innerHTML = [...PAL, ...(PAL.some(([c]) => c === cur) ? [] : [[cur, 'Aktuelle Farbe']])].map(([c, n]) => `<label style="--c:${c}"><input type="radio" name="pc" value="${c}" aria-label="${n}"${c === cur ? ' checked' : ''}><i></i></label>`).join('');
 function openProj(id) {
   pEdit = id ? S.projects.get(id) : null; $('#pTitle').textContent = pEdit ? 'Projekt bearbeiten' : 'Neues Projekt'; $('#pName').value = pEdit ? pEdit.name : '';
   const no = pEdit ? subProjs(pEdit.id) : new Set(), cp = pEdit ? parOf(pEdit) : null;
   $('#pPar').innerHTML = '<option value="">Keins</option>' + projTree().filter(([p]) => !no.has(p.id)).map(([p, d]) => `<option value="${esc(p.id)}"${p.id === cp ? ' selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}</option>`).join('');
   $('#pSecs').value = secsOf(pEdit).map(x => x.name).join('\n');
-  const c = pEdit ? okColor(pEdit.color) : PAL[S.projects.size % PAL.length][0]; for (const r of pdlg.querySelectorAll('[name=pc]')) r.checked = r.value === c;
+  swatches(pEdit ? okColor(pEdit.color).toLowerCase() : PAL[S.projects.size % PAL.length][0]);
   $('#pDel').hidden = !pEdit; document.body.classList.remove('nav'); pdlg.showModal(); $('#pName').focus();
 }
 $('#newProj').onclick = () => openProj(null);
@@ -939,7 +943,7 @@ $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(a
 $('#bkFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#bkIn').value = await f.text(); };
 function normT(o) {
   if (!o || typeof o.title !== 'string' || !o.title.trim()) return null;
-  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, notes: normNotes(o.notes) };
+  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, deadline: isDate(o.deadline) ? o.deadline : null, notes: normNotes(o.notes) };
 }
 function normP(o) {
   if (!o || typeof o.name !== 'string' || !o.name.trim() || !okId(o.id)) return null;
@@ -966,6 +970,440 @@ $('#bkGo').onclick = async () => {
     render(); m.textContent = ps.length + ' Projekte und ' + ts.length + ' Aufgaben importiert.'; $('#bkIn').value = '';
   } catch (e) { fail(e); m.textContent = 'Import fehlgeschlagen.'; }
 };
+
+/* ---------- Aus Todoist übernehmen ---------- */
+// Holt erledigte Aufgaben, Kommentare, Anhänge und Farben über die Todoist-API.
+// Der Token lebt nur im Speicher, solange der Dialog offen ist. Er wird nirgends gespeichert.
+const TDCOL = { berry_red: '#b8255f', red: '#db4035', orange: '#ff9933', yellow: '#fad000', olive_green: '#afb83b', lime_green: '#7ecc49', green: '#299438', mint_green: '#6accbc', teal: '#158fad', sky_blue: '#14aaf5', light_blue: '#96c3eb', blue: '#4073ff', grape: '#884dff', violet: '#af38eb', lavender: '#eb96eb', magenta: '#e05194', salmon: '#ff8d85', charcoal: '#808080', grey: '#b8b8b8', taupe: '#ccac93' };
+const TDAPI = 'https://api.todoist.com/api/v1/';
+const tdAuthHost = u => /^https:\/\/(api|files)\.todoist\.com\//.test(u);
+const tdFileUrl = u => /^https:\/\/(files\.todoist\.com|todoist\.b-cdn\.net|d1ysz50cxb9zwl\.cloudfront\.net)\//.test(u || '');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const isoZ = ms => new Date(ms).toISOString().slice(0, 19) + 'Z';
+const ymdZ = ms => new Date(ms).toISOString().slice(0, 10);
+const fmtN = n => Number(n).toLocaleString('de-DE');
+const pl = (n, one, many) => fmtN(n) + ' ' + (n === 1 ? one : many);
+const TD = { tok: '', stop: false, busy: false, data: null, plan: null, step: 'start' };
+class TdErr extends Error { constructor(code, st) { super(code); this.code = code; this.st = st; } }
+const tdNet = () => (NATIVE && window.webkit?.messageHandlers?.net) || null;
+const tdCheck = () => { if (TD.stop) throw new TdErr('stop'); };
+const tdSleep = async ms => { const end = Date.now() + ms; while (Date.now() < end) { tdCheck(); await sleep(Math.min(400, end - Date.now())); } };
+const tdLog = s => { $('#tdLog').textContent = s; };
+
+// Ein Abruf. In der Mac-App über die App selbst (kein CORS), sonst per fetch.
+async function tdRaw(url, body) {
+  const auth = tdAuthHost(url) ? 'Bearer ' + TD.tok : '';
+  const net = tdNet();
+  if (net) {
+    let r; try { r = await net.postMessage({ url, auth, ...(body ? { body } : {}) }); } catch (e) { throw new TypeError(String(e?.message || e)); }
+    const u = unb64(r?.body || '');
+    return { status: r?.status || 0, retry: r?.retryAfter, type: r?.type || '', bytes: async () => u, json: async () => JSON.parse(new TextDecoder().decode(u)) };
+  }
+  const h = {}; if (auth) h.Authorization = auth; if (body) h['Content-Type'] = 'application/x-www-form-urlencoded';
+  const res = await fetch(url, { method: body ? 'POST' : 'GET', headers: h, body, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+  return { status: res.status, retry: res.headers.get('Retry-After'), type: res.headers.get('Content-Type') || '', bytes: async () => new Uint8Array(await res.arrayBuffer()), json: () => res.json() };
+}
+async function tdReq(path, params, body) {
+  const u = new URL(path, TDAPI);
+  for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+  for (let tries = 0; ; tries++) {
+    tdCheck(); let r;
+    try { r = await tdRaw(u.href, body); } catch (e) { if (tries >= 3) throw new TdErr('net'); await tdSleep(2000 * (tries + 1)); continue; }
+    if (r.status === 401) throw new TdErr('auth', 401);
+    if (r.status === 403) throw new TdErr('denied', 403);
+    if (r.status === 429 && tries < 12) {
+      let w = parseInt(r.retry, 10); if (!(w > 0)) { try { w = (await r.json())?.error_extra?.retry_after; } catch {} }
+      w = Math.min(Math.max(+w || 30, 2), 900); const keep = $('#tdLog').textContent;
+      tdLog('Todoist bremst kurz. Weiter in ' + w + ' s …'); await tdSleep(w * 1000); tdLog(keep); continue;
+    }
+    if (r.status >= 500 && tries < 4) { await tdSleep(3000 * (tries + 1)); continue; }
+    if (r.status < 200 || r.status > 299) throw new TdErr('http', r.status);
+    return r.json();
+  }
+}
+async function tdAll(path, params, key = 'results', limit = 200) {
+  const out = []; let cursor = null, g = 0;
+  do {
+    const d = await tdReq(path, { ...params, limit, cursor }), arr = Array.isArray(d) ? d : d?.[key];
+    if (Array.isArray(arr)) out.push(...arr);
+    cursor = Array.isArray(d) ? null : d?.next_cursor || null;
+  } while (cursor && g++ < 1000);
+  return out;
+}
+const soft = e => { if (e instanceof TdErr && (e.code === 'auth' || e.code === 'stop')) throw e; return null; };
+
+// Alles holen außer den Dateien selbst.
+async function tdFetch() {
+  const D = { user: null, projects: [], sections: [], tasks: [], done: [], notes: new Map(), pnotes: new Map(), warn: [], noteGap: false };
+  const addC = c => {
+    if (!c || c.is_deleted || !c.id) return; const tid = c.item_id || c.task_id;
+    const [m, k] = tid ? [D.notes, tid] : c.project_id ? [D.pnotes, c.project_id] : [null];
+    if (!m) return; if (!m.has(k)) m.set(k, new Map()); m.get(k).set(c.id, c);
+  };
+  tdLog('Verbinde mit Todoist …');
+  let synced = false;
+  try {
+    const s = await tdReq('sync', null, new URLSearchParams({ sync_token: '*', resource_types: JSON.stringify(['user', 'notes', 'project_notes']) }).toString());
+    D.user = s?.user || null; for (const c of s?.notes || []) addC(c); for (const c of s?.project_notes || []) addC(c); synced = Array.isArray(s?.notes);
+  } catch (e) { soft(e); if (e.code === 'denied') throw new TdErr('auth', 403); }
+  if (!D.user) D.user = await tdReq('user');
+
+  tdLog('Projekte und Abschnitte …');
+  const act = await tdAll('projects'), arc = (await tdAll('projects/archived').catch(soft)) || [];
+  const seenP = new Set();
+  for (const p of [...act, ...arc.map(p => ({ ...p, is_archived: true }))]) if (p && p.id && !seenP.has(p.id) && !p.is_deleted) { seenP.add(p.id); D.projects.push(p); }
+  D.sections = await tdAll('sections');
+  for (const p of D.projects) if (p.is_archived) { const s = await tdAll('sections', { project_id: p.id }).catch(soft); if (s) D.sections.push(...s); }
+
+  tdLog('Offene Aufgaben …');
+  D.tasks = (await tdAll('tasks')).filter(t => t && t.id && !t.is_deleted);
+
+  // Erledigte Aufgaben in Fenstern von 89 Tagen rückwärts bis zum Beitritt.
+  const joined = Date.parse(D.user?.joined_at || D.user?.joinedAt || '') || 0, stopAt = joined ? joined - 2 * 864e5 : Date.parse('2007-01-01T00:00:00Z');
+  const seenD = new Set(); let until = Date.now() + 864e5, empty = 0;
+  while (until > stopAt) {
+    const since = Math.max(stopAt, until - 89 * 864e5);
+    const items = await tdAll('tasks/completed/by_completion_date', { since: isoZ(since), until: isoZ(until) }, 'items');
+    let added = 0; for (const t of items) if (t && t.id && !seenD.has(t.id)) { seenD.add(t.id); D.done.push(t); added++; }
+    const d = new Date(since); tdLog('Erledigte Aufgaben … ' + fmtN(D.done.length) + ' (zurück bis ' + MONL[d.getMonth()] + ' ' + d.getFullYear() + ')');
+    empty = added ? 0 : empty + 1; if (!joined && empty >= 16) break;
+    until = since;
+  }
+  D.oldest = until;
+
+  // Kommentare: Für offene Aufgaben kommen sie schon aus dem Sync, für die anderen einzeln.
+  const every = [...D.tasks, ...D.done], counted = every.some(t => typeof t.note_count === 'number');
+  let cand = [], pcand = [];
+  if (counted) cand = every.filter(t => t.note_count > 0 && !(synced && (D.notes.get(t.id)?.size || 0) >= t.note_count)).map(t => t.id);
+  else {
+    tdLog('Suche Kommentare …');
+    const ids = new Set(), pids = new Set();
+    try {
+      for (let to = Date.now() + 864e5; to > stopAt; to -= 360 * 864e5) {
+        const ev = await tdAll('activities', { object_event_types: ['note:added'], date_from: ymdZ(Math.max(stopAt, to - 360 * 864e5)), date_to: ymdZ(to) }, 'results', 100);
+        for (const e of ev) { const ex = e.extra_data || {}; if (e.parent_item_id) ids.add(e.parent_item_id); else if (e.parent_project_id || ex.parent_project_id) pids.add(e.parent_project_id || ex.parent_project_id); }
+      }
+    } catch (e) { soft(e); D.noteGap = true; }
+    cand = [...ids].filter(id => !(synced && D.notes.has(id)) && every.some(t => t.id === id));
+    pcand = [...pids].filter(id => !D.pnotes.has(id));
+  }
+  if (!synced) for (const p of D.projects) if (!pcand.includes(p.id)) pcand.push(p.id);
+  for (const p of D.projects) if (p.is_archived && !pcand.includes(p.id)) pcand.push(p.id);
+  for (let i = 0; i < cand.length; i++) {
+    tdLog('Kommentare … ' + (i + 1) + ' von ' + cand.length);
+    const cs = await tdAll('comments', { task_id: cand[i] }).catch(soft); if (cs) cs.forEach(addC); else D.noteGap = true;
+    await tdSleep(60);
+  }
+  for (const pid of pcand) { const cs = await tdAll('comments', { project_id: pid }).catch(soft); if (cs) cs.forEach(addC); }
+  return D;
+}
+
+// Todoist-Daten in Häkchen-Form bringen und mit dem Bestand vergleichen.
+function tdDue(due) {
+  const s = String(due?.datetime || due?.date || '');
+  if (/T.*(Z|[+-]\d\d:?\d\d)$/.test(s)) { const d = new Date(s); if (!isNaN(d)) return { due: ymd(d), time: pad(d.getHours()) + ':' + pad(d.getMinutes()) }; }
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/);
+  return m ? { due: m[1], time: m[2] || null } : { due: null, time: null };
+}
+const TDWD = { so: 0, sonntag: 0, sun: 0, sunday: 0, mo: 1, montag: 1, mon: 1, monday: 1, di: 2, dienstag: 2, tue: 2, tuesday: 2, mi: 3, mittwoch: 3, wed: 3, wednesday: 3, do: 4, donnerstag: 4, thu: 4, thursday: 4, fr: 5, freitag: 5, fri: 5, friday: 5, sa: 6, samstag: 6, sat: 6, saturday: 6 };
+const TDU = { tag: 'd', tage: 'd', day: 'd', days: 'd', woche: 'w', wochen: 'w', week: 'w', weeks: 'w', monat: 'm', monate: 'm', month: 'm', months: 'm', jahr: 'y', jahre: 'y', year: 'y', years: 'y' };
+const TDNTH = { '1st': 1, first: 1, erste: 1, ersten: 1, '2nd': 2, second: 2, zweite: 2, zweiten: 2, '3rd': 3, third: 3, dritte: 3, dritten: 3, '4th': 4, fourth: 4, vierte: 4, vierten: 4, last: 5, letzte: 5, letzten: 5 };
+function tdRecur(str, due) {
+  let s = String(str || '').toLowerCase().trim(); if (!s) return null;
+  const after = /^(every|alle|jede[nrs]?)!/.test(s) || /\bnach erledigung\b|\bafter completion\b/.test(s);
+  s = s.replace(/!/g, '').replace(/\s+(um|at|ab|starting|from|bis|until|for|nach erledigung|after completion)\b.*$/, '').replace(/\s+/g, ' ').trim();
+  const day = due ? pd(due).getDate() : undefined;
+  const R = (u, n, x) => { const r = { u, n: Math.max(1, n || 1), ...x }; if ((u === 'm' || u === 'y') && day) r.day = day; if (after) r.after = true; return r; };
+  let m;
+  if (/^(jeden tag|täglich|every day|daily|everyday)$/.test(s)) return R('d', 1);
+  if (/^(werktags|jeden werktag|every workday|every weekday|weekdays|workdays)$/.test(s)) return R('wd', 1);
+  if (/^(jede woche|wöchentlich|every week|weekly)$/.test(s)) return R('w', 1);
+  if (/^(jeden monat|monatlich|every month|monthly)$/.test(s)) return R('m', 1);
+  if (/^(jedes jahr|jährlich|every year|yearly|annually)$/.test(s)) return R('y', 1);
+  if (/^(every other|jeden zweiten|jede zweite|jedes zweite) (day|week|month|year|tag|woche|monat|jahr)$/.test(s)) return R(TDU[s.split(' ').pop()], 2);
+  if ((m = s.match(/^(?:alle|every) (\d{1,3}) ([a-zä]+)$/)) && TDU[m[2]]) return R(TDU[m[2]], +m[1]);
+  if ((m = s.match(/^(?:jeden|every) (\d{1,2})\.? ?(jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zä]*\.?$/)) || (m = s.match(/^(?:every) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})(?:st|nd|rd|th)?$/))) return R('y', 1);
+  if ((m = s.match(/^(?:jeden|every) (\d{1,2})(?:\.|st|nd|rd|th)?$/))) return R('m', 1);
+  if ((m = s.match(/^(?:jeden|every) ([a-z]+)$/)) && m[1] in TDWD) return R('w', 1);
+  if ((m = s.match(/^(?:jeden|every) ([1-5])\.? ([a-z]+)$/)) && m[2] in TDWD) return R('mw', 1, { nth: +m[1] });
+  if ((m = s.match(/^(?:jeden|every) ([a-z0-9]+) ([a-z]+)$/)) && m[1] in TDNTH && m[2] in TDWD) return R('mw', 1, { nth: TDNTH[m[1]] });
+  const p = parse(s); if (p.recur && !p.title.trim()) return R(p.recur.u, p.recur.n, p.recur.nth ? { nth: p.recur.nth } : {});
+  return null;
+}
+function tdNote(c) {
+  const fa = c.file_attachment || null; let text = String(c.content || '');
+  const o = { id: String(c.id), text: '', at: Date.parse(c.posted_at) || Date.now() };
+  if (fa) {
+    const url = httpsUrl(fa.file_url);
+    if (url) { o.file = { url, name: fa.file_name || 'Datei', type: fa.file_type || '', size: +fa.file_size || 0 }; if (text.trim() === String(fa.file_name || '').trim()) text = ''; }
+    else { const link = httpsUrl(fa.url); if (link && !text.includes(link)) text = (text ? text + '\n' : '') + (fa.title ? '[' + String(fa.title).replace(/[[\]]/g, '') + '](' + link + ')' : link); }
+  }
+  o.text = text.slice(0, 15000);
+  return normNotes([o])[0] || null;
+}
+function tdPlan(D) {
+  const TP = new Map(D.projects.map(p => [p.id, p])), inboxId = D.projects.find(p => p.inbox_project || p.is_inbox_project)?.id;
+  const pid = id => !id || id === inboxId ? 'inbox' : id, warn = [];
+  const notesFor = id => [...(D.notes.get(id)?.values() || [])].map(tdNote).filter(Boolean).sort((a, b) => a.at - b.at);
+  const map = (t, done) => {
+    const { due, time } = tdDue(t.due); let recur = null;
+    if (!done && t.due?.is_recurring) { recur = tdRecur(t.due.string, due); if (!recur) warn.push('„' + t.due.string + '“ bei „' + t.content + '“'); }
+    return normT({ id: t.id, title: String(t.content || '').trim() || 'Ohne Titel', desc: t.description || '', project: pid(t.project_id), section: t.section_id || null, prio: 5 - ([1, 2, 3, 4].includes(t.priority) ? t.priority : 1), due, time, recur, labels: t.labels || [], done, doneAt: done ? Date.parse(t.completed_at) || Date.now() : null, parent: t.parent_id || null, order: 1600000000000 + (+t.child_order || 0) * 10, created: Date.parse(t.added_at) || null, deadline: t.deadline?.date || null });
+  };
+  const known = id => S.tasks.has(id) || ARC.tasks.has(id);
+  const doneNew = [], doneHave = [], check = [], openNew = [], fill = [];
+  for (const t of D.done) {
+    const live = S.tasks.get(t.id);
+    if (live && !live.done) check.push({ id: t.id, doneAt: Date.parse(t.completed_at) || Date.now() });
+    if (known(t.id)) doneHave.push(t.id); else { const o = map(t, true); if (o) doneNew.push(o); }
+  }
+  for (const t of D.tasks) {
+    const live = S.tasks.get(t.id);
+    if (!known(t.id)) { const o = map(t, false); if (o) openNew.push(o); continue; }
+    if (live && !live.done) { const x = {}; if (t.deadline?.date && isDate(t.deadline.date) && !live.deadline) x.deadline = t.deadline.date; if (t.description && !live.desc) x.desc = String(t.description).slice(0, 5000); if (Object.keys(x).length) fill.push({ id: t.id, x }); }
+  }
+  // Kommentare je Aufgabe (nur für Aufgaben, die es danach in Häkchen gibt)
+  const incoming = new Set([...doneNew, ...openNew].map(t => t.id)), notes = new Map(); let nNotes = 0, nFiles = 0, fBytes = 0, nDrop = 0;
+  for (const id of D.notes.keys()) {
+    const ns = notesFor(id); if (!ns.length) continue;
+    if (!known(id) && !incoming.has(id)) { nDrop += ns.length; continue; }
+    const have = new Set(notesOf(anyTask(id)).map(n => n.id)), fresh = ns.filter(n => !have.has(n.id)); if (!fresh.length) continue;
+    notes.set(id, fresh); nNotes += fresh.length;
+  }
+  const pnotes = new Map();
+  for (const [p, m] of D.pnotes) { const ns = [...m.values()].map(tdNote).filter(Boolean).sort((a, b) => a.at - b.at), have = new Set(notesOf(anyTask(pcId(pid(p)))).map(n => n.id)), fresh = ns.filter(n => !have.has(n.id)); if (fresh.length) { pnotes.set(pid(p), fresh); nNotes += fresh.length; } }
+  for (const ns of [...notes.values(), ...pnotes.values()]) for (const n of ns) if (n.file && tdFileUrl(n.file.url)) { nFiles++; fBytes += n.file.size || 0; }
+  for (const t of [...all(), ...arcOnly()]) for (const n of notesOf(t)) if (n.file && !n.file.id && !n.file.gone && tdFileUrl(n.file.url)) { nFiles++; fBytes += n.file.size || 0; }
+  const colors = [];
+  for (const p of D.projects) { const h = S.projects.get(p.id), c = TDCOL[p.color]; if (h && c && h.color.toLowerCase() !== c) colors.push([p.id, c]); }
+  return { TP, pid, D, warn, doneNew, doneHave, check, openNew, fill, notes, pnotes, nNotes, nFiles, fBytes, nDrop, colors };
+}
+
+// Schreibt mehrere Live-Dokumente in Batches.
+function bulkPut(items) {
+  const ps = [];
+  for (let i = 0; i < items.length; i += 400) {
+    const b = fb.writeBatch(fs);
+    for (const [col, o] of items.slice(i, i + 400)) { mapOf(col).set(o.id, o); b.set(fb.doc(fs, 'users', S.uid, col, o.id), strip(o)); }
+    bump(); ps.push(b.commit().catch(fail));
+  }
+  return Promise.all(ps);
+}
+// Ändert archivierte Aufgaben an Ort und Stelle. fns: id → (task) => task
+function arcUpdate(fns) {
+  const touched = [];
+  for (const [cid, c] of ARC.chunks) {
+    if (!ARC.idx[cid] || !c.tasks.some(t => fns.has(t.id))) continue;
+    const tasks = c.tasks.map(t => fns.has(t.id) ? fns.get(t.id)(t) : t);
+    // Zu groß gewordene Pakete teilen
+    let cur = [], size = 2; const parts = [];
+    for (const t of tasks) { const len = JSON.stringify(t).length + 1; if (cur.length && size + len > CHUNK_MAX) { parts.push(cur); cur = []; size = 2; } cur.push(t); size += len; }
+    parts.push(cur); parts.forEach((p, i) => touched.push({ cid: i ? cid.replace(/-x\w+$/, '') + '-x' + uid() : cid, tasks: p }));
+  }
+  const ps = [];
+  for (let i = 0; i < touched.length; i += 6) { const b = fb.writeBatch(fs); writeChunks(b, touched.slice(i, i + 6)); ps.push(b.commit().catch(fail)); }
+  return Promise.all(ps);
+}
+const pcId = p => 'pc' + String(p).replace(/[^\w-]/g, '').slice(0, 60);
+const mergeNotes = (t, ns) => { const have = new Set(notesOf(t).map(n => n.id)); return [...notesOf(t), ...ns.filter(n => !have.has(n.id))].sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-300); };
+
+async function tdApply(P, opt) {
+  await loadArchive();
+  const res = { projects: 0, done: 0, check: 0, open: 0, notes: 0, colors: 0, fill: 0 }, ps = [];
+  const doneNew = opt.done ? P.doneNew : [], openNew = opt.open ? P.openNew : [];
+  // 1. Projekte: Farben, Beschreibungen, fehlende Projekte (archiviert, wenn nur Erledigtes drinsteckt)
+  const pw = new Map(), sp = id => pw.get(id) || S.projects.get(id);
+  if (opt.colors) for (const [id, c] of P.colors) { const h = sp(id); if (h) { pw.set(id, { ...h, color: c }); res.colors++; } }
+  for (const tp of P.D.projects) { const h = sp(tp.id); if (h && !h.desc && tp.description) pw.set(tp.id, { ...h, desc: String(tp.description).slice(0, 5000) }); }
+  const openNeed = new Set(openNew.map(t => t.project)), mk = new Map();
+  const make = (id, active) => {
+    if (id === 'inbox' || S.projects.has(id)) return;
+    if (mk.has(id)) { if (active && mk.get(id).archived) delete mk.get(id).archived; return; }
+    const tp = P.TP.get(id);
+    if (!tp) return;
+    const sections = P.D.sections.filter(s => s.project_id === id && !s.is_deleted).sort((a, b) => (a.section_order || 0) - (b.section_order || 0)).map(s => ({ id: s.id, name: String(s.name || '').trim().slice(0, 60) })).filter(s => s.name && okId(s.id));
+    const o = normP({ id, name: String(tp.name || 'Projekt'), color: TDCOL[tp.color] || '#808080', order: 1600000000000 + (+tp.child_order || 0) * 10, parent: tp.parent_id || null, sections, archived: !active || !!tp.is_archived, desc: tp.description || '' });
+    if (!o) return; mk.set(id, o); if (tp.parent_id) make(tp.parent_id, active);
+  };
+  for (const t of [...openNew, ...doneNew]) make(t.project, openNeed.has(t.project));
+  if (opt.notes) for (const p of P.pnotes.keys()) make(p, false);
+  if (!S.projects.has('tdgone') && [...openNew, ...doneNew].some(t => t.project !== 'inbox' && !S.projects.has(t.project) && !mk.has(t.project))) mk.set('tdgone', normP({ id: 'tdgone', name: 'Gelöschte Projekte (Todoist)', color: '#808080', order: 1700000000000, sections: [], archived: true }));
+  res.projects = mk.size;
+  const projOk = id => id === 'inbox' || S.projects.has(id) || mk.has(id);
+  const fixP = t => projOk(t.project) ? t : { ...t, project: 'tdgone', section: null };
+  ps.push(bulkPut([...pw.values(), ...mk.values()].map(o => ['projects', o])));
+  const secOk = t => { if (!t.section) return t; const p = S.projects.get(t.project); return secsOf(p).some(s => s.id === t.section) ? t : { ...t, section: null }; };
+
+  // 2. Neue Aufgaben mit ihren Kommentaren
+  const notes = opt.notes ? P.notes : new Map(), used = new Set();
+  const withNotes = t => { const ns = notes.get(t.id); if (!ns) return t; used.add(t.id); return { ...t, notes: mergeNotes(t, ns) }; };
+  const newIds = new Set([...openNew, ...doneNew].map(t => t.id)), exists = id => S.tasks.has(id) || ARC.tasks.has(id) || newIds.has(id);
+  const prep = t => withNotes(secOk(fixP(t.parent && !exists(t.parent) ? { ...t, parent: null } : t)));
+  const live = openNew.map(prep), openIds = new Set(live.map(t => t.id)), toArc = [];
+  for (const t0 of doneNew) {
+    const t = prep(t0), par = t.parent && (S.tasks.get(t.parent) || null);
+    if ((par && !par.done) || openIds.has(t.parent) || JSON.stringify(t).length > 200000) live.push(t); else toArc.push(t);
+  }
+  // Kinder von Aufgaben, die live bleiben, bleiben auch live
+  let moved = true; while (moved) { moved = false; const liveIds = new Set(live.map(t => t.id)); for (let i = toArc.length - 1; i >= 0; i--) if (liveIds.has(toArc[i].parent)) { live.push(toArc.splice(i, 1)[0]); moved = true; } }
+  res.open = openNew.length; res.done = doneNew.length;
+
+  // 3. In Todoist erledigt, hier offen
+  const upd = new Map(); const patch = (id, f) => { const t = upd.get(id) || S.tasks.get(id); if (t) upd.set(id, f(t)); };
+  if (opt.check) for (const c of P.check) { patch(c.id, t => t.done ? t : { ...t, done: true, doneAt: c.doneAt }); res.check++; }
+  if (opt.fill) for (const f of P.fill) { patch(f.id, t => ({ ...t, ...f.x })); res.fill++; }
+  // 4. Kommentare an vorhandenen Aufgaben
+  const arcFns = new Map();
+  for (const [id, ns] of notes) {
+    if (newIds.has(id)) continue;
+    if (S.tasks.has(id)) patch(id, t => ({ ...t, notes: mergeNotes(t, ns) }));
+    else if (ARC.tasks.has(id)) arcFns.set(id, t => ({ ...t, notes: mergeNotes(t, ns) }));
+    else continue;
+    used.add(id);
+  }
+  // Projektkommentare hängen an einer eigenen Aufgabe im Projekt
+  if (opt.notes) for (const [p, ns] of P.pnotes) {
+    const id = pcId(p), arcP = !!(mk.get(p)?.archived || S.projects.get(p)?.archived);
+    if (S.tasks.has(id)) patch(id, t => ({ ...t, notes: mergeNotes(t, ns) }));
+    else if (ARC.tasks.has(id)) arcFns.set(id, t => ({ ...t, notes: mergeNotes(t, ns) }));
+    else { const o = normT({ id, title: 'Projektkommentare aus Todoist', project: projOk(p) ? p : 'inbox', prio: 4, done: arcP, doneAt: arcP ? Date.now() : null, order: 1500000000000, notes: ns }); if (o) live.push(o); }
+  }
+  res.notes = [...notes].filter(([id]) => used.has(id)).reduce((a, [, ns]) => a + ns.length, 0) + (opt.notes ? [...P.pnotes.values()].reduce((a, ns) => a + ns.length, 0) : 0);
+
+  tdLog('Schreibe Aufgaben …');
+  ps.push(bulkPut([...live, ...upd.values()].map(o => ['tasks', o])));
+  if (arcFns.size) ps.push(arcUpdate(arcFns));
+  if (toArc.length) { tdLog('Archiviere ' + fmtN(toArc.length) + ' erledigte Aufgaben …'); await addToArchive(toArc, false, ps); }
+  render();
+  await Promise.all(ps);
+  return res;
+}
+
+// Lädt Todoist-Anhänge herunter und legt sie als Häkchen-Dateien ab.
+async function tdFiles() {
+  const jobs = [];
+  for (const t of [...all(), ...arcOnly()]) for (const n of notesOf(t)) if (n.file && !n.file.id && !n.file.gone && tdFileUrl(n.file.url)) jobs.push({ tid: t.id, nid: n.id, f: n.file });
+  const r = { ok: 0, net: 0, big: 0, bad: 0, bytes: 0, total: jobs.length, stopped: false }; let pend = new Map();
+  const flush = async () => {
+    if (!pend.size) return; const m = pend; pend = new Map();
+    const fix = t => ({ ...t, notes: notesOf(t).map(n => m.get(t.id)?.get(n.id) ? { ...n, file: m.get(t.id).get(n.id) } : n) });
+    const liveL = [], arcF = new Map();
+    for (const tid of m.keys()) { if (S.tasks.has(tid)) liveL.push(['tasks', fix(S.tasks.get(tid))]); else if (ARC.tasks.has(tid)) arcF.set(tid, fix); }
+    await Promise.all([bulkPut(liveL), arcF.size ? arcUpdate(arcF) : null]); render();
+  };
+  try {
+    for (let i = 0; i < jobs.length; i++) {
+      tdCheck(); const { tid, nid, f } = jobs[i];
+      tdLog('Anhänge … ' + (i + 1) + ' von ' + jobs.length + (r.bytes ? ' · ' + sizeTxt(r.bytes) : ''));
+      if ((f.size || 0) > MAXFILE) { r.big++; continue; }
+      try {
+        let res = null;
+        for (let k = 0; k < 6; k++) { res = await tdRaw(f.url); if (res.status !== 429 && res.status < 500) break; await tdSleep(Math.min(120, (parseInt(res.retry, 10) || 10 * (k + 1))) * 1000); }
+        if (res.status === 401) throw new TdErr('auth', 401);
+        if (res.status === 404 || res.status === 410) { if (!pend.has(tid)) pend.set(tid, new Map()); pend.get(tid).set(nid, { ...f, gone: true }); }
+        if (res.status !== 200) { r.bad++; continue; }
+        let u = await res.bytes(), type = f.type || (res.type || '').split(';')[0].trim(), name = f.name || 'Datei';
+        if (u.length > MAXFILE) { r.big++; continue; }
+        if (isImg({ type, name })) { const s = await shrink(new File([u], name, { type: type || 'image/jpeg' })); if (s.size < u.length) { u = new Uint8Array(await s.arrayBuffer()); name = s.name; type = s.type; } }
+        const st = putFile(u, { name, type, task: tid }, true); await st.done;
+        if (!pend.has(tid)) pend.set(tid, new Map()); pend.get(tid).set(nid, st.f); r.ok++; r.bytes += u.length;
+      } catch (e) {
+        if (e instanceof TdErr || /exhausted|permission/.test(String(e?.code || ''))) throw e;
+        if (e instanceof TypeError) { r.net++; if (r.net >= 3 && !r.ok) { r.net = jobs.length - r.ok - r.big - r.bad; break; } } else r.bad++;
+      }
+      if (pend.size >= 10) await flush();
+    }
+  } catch (e) { if (e instanceof TdErr && e.code === 'stop') r.stopped = true; else { await flush(); throw e; } }
+  await flush();
+  return r;
+}
+
+/* Dialog */
+const tdd = $('#td');
+const tdErrText = e => {
+  const c = e instanceof TdErr ? e.code : 'other';
+  if (c === 'auth') return 'Todoist lehnt den Token ab. Prüfe ihn in Todoist unter Einstellungen → Integrationen → Entwickler.';
+  if (c === 'net') return tdNet() ? 'Todoist ist gerade nicht erreichbar. Prüfe die Internetverbindung.' : 'Todoist ist nicht erreichbar. Prüfe die Internetverbindung. Klappt es weiter nicht, starte den Import in der Mac-App.';
+  if (c === 'http') return 'Todoist meldet einen Fehler (' + e.st + '). Versuch es später noch einmal.';
+  if (c === 'stop') return 'Abgebrochen.';
+  console.error(e); return 'Etwas ist schiefgelaufen: ' + (e?.message || e);
+};
+function tdUi(step) {
+  TD.step = step;
+  $('#tdStart').hidden = step !== 'start';
+  $('#tdSum').hidden = step !== 'sum' && step !== 'done';
+  $('#tdLog').hidden = step === 'start' || step === 'sum';
+  $('#tdGo').hidden = step === 'run' || step === 'apply';
+  $('#tdGo').textContent = step === 'start' ? 'Daten prüfen' : step === 'sum' ? 'Übernehmen' : 'Fertig';
+  $('#tdClose').textContent = step === 'run' || step === 'apply' ? 'Abbrechen' : 'Schließen';
+  $('#tdClose').hidden = step === 'done';
+}
+function tdOpen() {
+  if (TD.busy) { tdd.showModal(); return; }
+  TD.tok = ''; TD.data = TD.plan = null; TD.stop = false; $('#tdTok').value = ''; $('#tdMsg').textContent = ''; $('#tdSum').innerHTML = ''; tdLog('');
+  $('#tdNative').hidden = !!tdNet();
+  tdUi('start'); document.body.classList.remove('nav'); bk.open && bk.close(); tdd.showModal(); $('#tdTok').focus();
+}
+const tdRow = (k, title, sub, on = true) => `<label class="tdc"><input type="checkbox" data-o="${k}"${on ? ' checked' : ''}><span><b>${title}</b><i>${sub}</i></span></label>`;
+const tdList = (ts, n) => ts.slice(0, n).map(t => '„' + esc(String(t.title || '').slice(0, 60)) + '“').join(', ') + (ts.length > n ? ' und ' + fmtN(ts.length - n) + ' weitere' : '');
+function tdSummary(P) {
+  const nT = new Set([...P.notes.keys()]).size, rows = [];
+  if (P.doneNew.length) rows.push(tdRow('done', 'Erledigte Aufgaben', fmtN(P.doneNew.length) + ' neu' + (P.doneHave.length ? ' · ' + fmtN(P.doneHave.length) + (P.doneHave.length === 1 ? ' ist' : ' sind') + ' schon da' : '')));
+  if (P.nNotes) rows.push(tdRow('notes', 'Kommentare', fmtN(P.nNotes) + (nT ? ' an ' + pl(nT, 'Aufgabe', 'Aufgaben') : '') + (P.pnotes.size ? ' · inklusive Projektkommentare' : '')));
+  if (P.nFiles) rows.push(tdRow('files', 'Anhänge herunterladen', pl(P.nFiles, 'Datei', 'Dateien') + (P.fBytes ? ', zusammen etwa ' + sizeTxt(P.fBytes) : '') + '. Bilder werden dabei verkleinert.'));
+  if (P.colors.length) rows.push(tdRow('colors', 'Projektfarben wie in Todoist', pl(P.colors.length, 'Projekt', 'Projekte')));
+  if (P.openNew.length) rows.push(tdRow('open', 'Offene Aufgaben, die hier fehlen', fmtN(P.openNew.length) + ': ' + tdList(P.openNew, 4)));
+  if (P.check.length) rows.push(tdRow('check', 'In Todoist erledigt, hier noch offen: abhaken', fmtN(P.check.length) + ': ' + tdList(P.check.map(c => S.tasks.get(c.id)).filter(Boolean), 4)));
+  if (P.fill.length) rows.push(tdRow('fill', 'Fristen und Beschreibungen ergänzen', pl(P.fill.length, 'Aufgabe', 'Aufgaben') + '. Nur wo hier noch nichts steht.'));
+  const info = [];
+  if (P.D.noteGap) info.push('Nicht alle Kommentare ließen sich finden. Ein zweiter Durchlauf später kann helfen.');
+  if (P.nDrop) info.push(pl(P.nDrop, 'Kommentar gehört', 'Kommentare gehören') + ' zu Aufgaben, die du hier gelöscht hast. Die bleiben weg.');
+  if (P.warn.length) info.push(pl(P.warn.length, 'Wiederholung', 'Wiederholungen') + ' nicht erkannt, die Aufgabe kommt dann ohne: ' + P.warn.slice(0, 3).map(esc).join('; ') + (P.warn.length > 3 ? ' …' : ''));
+  $('#tdSum').innerHTML = rows.length
+    ? `<p>Gefunden in Todoist: ${fmtN(P.D.tasks.length)} offene und ${fmtN(P.D.done.length)} erledigte Aufgaben, ${fmtN(P.D.projects.length)} Projekte. Wähl aus, was Häkchen übernehmen soll:</p>${rows.join('')}${info.map(s => `<p class="hint">${s}</p>`).join('')}`
+    : `<p>Alles ist schon übernommen. Es gibt nichts Neues aus Todoist.</p>${info.map(s => `<p class="hint">${s}</p>`).join('')}`;
+  if (!rows.length) { tdUi('done'); return; }
+  tdUi('sum');
+}
+async function tdRun() {
+  const tok = $('#tdTok').value.trim().replace(/^Bearer\s+/i, '');
+  if (!/^[\w-]{20,100}$/.test(tok)) { $('#tdMsg').textContent = 'Das sieht nicht wie ein Todoist-Token aus.'; return; }
+  if (!navigator.onLine) { $('#tdMsg').textContent = 'Du bist offline.'; return; }
+  TD.tok = tok; $('#tdTok').value = ''; TD.stop = false; TD.busy = true; $('#tdMsg').textContent = ''; tdUi('run');
+  try { TD.data = await tdFetch(); tdLog('Vergleiche mit Häkchen …'); await loadArchive(); if (ARC.failSig) throw new Error('Das Archiv ließ sich nicht vollständig laden. Versuch es gleich noch einmal.'); TD.plan = tdPlan(TD.data); tdSummary(TD.plan); }
+  catch (e) { TD.tok = ''; tdUi('start'); $('#tdMsg').textContent = tdErrText(e); }
+  finally { TD.busy = false; }
+}
+async function tdGoApply() {
+  const opt = {}; for (const c of $('#tdSum').querySelectorAll('[data-o]')) opt[c.dataset.o] = c.checked;
+  TD.busy = true; TD.stop = false; tdUi('apply'); const out = [];
+  try {
+    const r = await tdApply(TD.plan, opt);
+    if (r.done) out.push(pl(r.done, 'erledigte Aufgabe', 'erledigte Aufgaben') + ' übernommen');
+    if (r.open) out.push(pl(r.open, 'offene Aufgabe', 'offene Aufgaben') + ' ergänzt');
+    if (r.check) out.push(pl(r.check, 'Aufgabe', 'Aufgaben') + ' abgehakt');
+    if (r.notes) out.push(pl(r.notes, 'Kommentar', 'Kommentare') + ' übernommen');
+    if (r.colors) out.push(pl(r.colors, 'Projektfarbe', 'Projektfarben') + ' angepasst');
+    if (r.fill) out.push(pl(r.fill, 'Aufgabe', 'Aufgaben') + ' um Frist oder Beschreibung ergänzt');
+    if (r.projects) out.push(pl(r.projects, 'Projekt', 'Projekte') + ' neu angelegt');
+    if (opt.files) {
+      const f = await tdFiles();
+      if (f.ok) out.push(pl(f.ok, 'Anhang', 'Anhänge') + ' gespeichert (' + sizeTxt(f.bytes) + ')');
+      if (f.stopped) out.push('Anhänge abgebrochen. Ein neuer Durchlauf lädt die fehlenden nach');
+      if (f.net) out.push(pl(f.net, 'Anhang ließ', 'Anhänge ließen') + ' sich ' + (tdNet() ? 'nicht laden. Versuch es später noch einmal' : 'im Browser nicht laden. Starte den Import noch einmal in der Mac-App, dann holt sie die fehlenden'));
+      if (f.big) out.push(pl(f.big, 'Anhang ist', 'Anhänge sind') + ' größer als 20 MB und bleiben als Link');
+      if (f.bad) out.push(pl(f.bad, 'Anhang gibt', 'Anhänge gibt') + ' es in Todoist nicht mehr oder ließ sich nicht öffnen');
+    }
+    $('#tdSum').innerHTML = `<p><b>Fertig.</b></p><ul class="tdres">${out.map(s => `<li>${esc(s)}.</li>`).join('') || '<li>Nichts geändert.</li>'}</ul><p class="hint">Erzeuge den Token in Todoist jetzt am besten neu (Einstellungen → Integrationen → Entwickler). Dann ist der alte ungültig.</p>`;
+  } catch (e) { $('#tdSum').innerHTML = `<p>${esc(tdErrText(e))}</p>${out.length ? `<ul class="tdres">${out.map(s => `<li>${esc(s)}.</li>`).join('')}</ul>` : ''}`; }
+  finally { TD.busy = false; TD.tok = ''; TD.data = TD.plan = null; tdUi('done'); }
+}
+$('#tdGo').onclick = () => { if (TD.step === 'start') tdRun(); else if (TD.step === 'sum') tdGoApply(); else tdd.close(); };
+$('#tdTok').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tdRun(); } });
+$('#tdClose').onclick = () => { if (TD.busy) { TD.stop = true; if (TD.step === 'apply') tdLog('Breche nach dem aktuellen Schritt ab …'); return; } tdd.close(); };
+tdd.addEventListener('cancel', e => { if (TD.busy) { e.preventDefault(); TD.stop = true; } });
+tdd.addEventListener('close', () => { if (!TD.busy) { TD.tok = ''; TD.data = TD.plan = null; $('#tdTok').value = ''; } });
+$('#tdBtn').onclick = tdOpen;
 
 /* ---------- Wischen auf dem Handy ---------- */
 // Nach rechts: erledigen. Nach links: Datum ändern.

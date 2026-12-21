@@ -72,6 +72,52 @@ final class MessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 
+// Abrufe für den Todoist-Import. Im Browser blockiert Todoist manche Anfragen (CORS),
+// die App holt sie selbst. Nur Todoist-Adressen, und der Token geht nur an Todoist.
+final class NetProxy: NSObject, WKScriptMessageHandlerWithReply, URLSessionTaskDelegate {
+    static let shared = NetProxy()
+    static let tokenHosts: Set<String> = ["api.todoist.com", "files.todoist.com"]
+    static let fileHosts: Set<String> = ["todoist.b-cdn.net", "d1ysz50cxb9zwl.cloudfront.net"]
+    lazy var session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.host == baseURL.host else { replyHandler(nil, "Nicht erlaubt"); return }
+        guard let d = m.body as? [String: Any], let s = d["url"] as? String, let url = URL(string: s), url.scheme == "https",
+              let host = url.host, NetProxy.tokenHosts.contains(host) || NetProxy.fileHosts.contains(host) else {
+            replyHandler(nil, "Adresse nicht erlaubt"); return
+        }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120)
+        if let auth = d["auth"] as? String, !auth.isEmpty, NetProxy.tokenHosts.contains(host) { req.setValue(auth, forHTTPHeaderField: "Authorization") }
+        if let body = d["body"] as? String {
+            req.httpMethod = "POST"
+            req.httpBody = body.data(using: .utf8)
+            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        }
+        session.dataTask(with: req) { data, resp, err in
+            DispatchQueue.main.async {
+                if let err = err { replyHandler(nil, err.localizedDescription); return }
+                let data = data ?? Data()
+                if data.count > 30_000_000 { replyHandler(nil, "Datei zu groß"); return }
+                let h = resp as? HTTPURLResponse
+                replyHandler([
+                    "status": h?.statusCode ?? 0,
+                    "type": h?.value(forHTTPHeaderField: "Content-Type") ?? "",
+                    "retryAfter": h?.value(forHTTPHeaderField: "Retry-After") ?? "",
+                    "body": data.base64EncodedString(),
+                ], nil)
+            }
+        }.resume()
+    }
+
+    // Bei Weiterleitungen (z. B. von files.todoist.com zum CDN) den Token nur an Todoist schicken
+    func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let u = newRequest.url, u.scheme == "https" else { completionHandler(nil); return }
+        var r = newRequest
+        if !NetProxy.tokenHosts.contains(u.host ?? "") { r.setValue(nil, forHTTPHeaderField: "Authorization") }
+        completionHandler(r)
+    }
+}
+
 // MARK: - App
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
@@ -117,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         cfg.websiteDataStore = .default()
         cfg.applicationNameForUserAgent = "Version/17.0 Safari/605.1.15 HaekchenMac/1.0"
         cfg.userContentController.add(MessageProxy(self), name: "haekchen")
+        cfg.userContentController.addScriptMessageHandler(NetProxy.shared, contentWorld: .page, name: "net")
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = self
         wv.uiDelegate = self

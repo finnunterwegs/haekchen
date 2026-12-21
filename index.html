@@ -177,6 +177,25 @@
   <input type="file" id="bkFile" accept="application/json,.json">
   <textarea id="bkIn" aria-label="Sicherung einfügen" placeholder="… oder JSON hier einfügen"></textarea>
   <div class="row"><span class="hint" id="bkMsg"></span><button type="button" class="sec" id="bkClose">Schließen</button><button type="button" class="pri" id="bkGo">Importieren</button></div>
+  <h4>Aus Todoist</h4>
+  <p>Erledigte Aufgaben, Kommentare, Anhänge und Projektfarben direkt aus Todoist holen.</p>
+  <div class="row" style="margin-top:0;justify-content:flex-start"><button type="button" class="sec" id="tdBtn">Aus Todoist übernehmen …</button></div>
+ </div>
+</dialog>
+
+<dialog id="td" aria-labelledby="tdH">
+ <div class="pad">
+  <h3 id="tdH">Aus Todoist übernehmen</h3>
+  <div id="tdStart">
+   <p>Holt deine erledigten Aufgaben, Kommentare, Anhänge und Projektfarben aus Todoist. Was du in Häkchen schon geändert hast, bleibt so. Du kannst das beliebig oft wiederholen, doppelt wird nichts.</p>
+   <ol><li>Öffne in Todoist <a href="https://app.todoist.com/app/settings/integrations/developer" target="_blank" rel="noopener noreferrer">Einstellungen → Integrationen → Entwickler</a>.</li><li>Kopiere den API-Token und füge ihn hier ein.</li></ol>
+   <input type="password" id="tdTok" class="in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="API-Token" aria-label="Todoist-API-Token">
+   <p class="hint">Der Token bleibt auf diesem Gerät, nur solange dieses Fenster offen ist. Häkchen speichert ihn nirgends.</p>
+   <p class="hint" id="tdNative">Anhänge lassen sich im Browser vielleicht nicht laden. Dann starte den Import danach noch einmal in der Mac-App, sie holt die fehlenden nach.</p>
+  </div>
+  <p id="tdLog" class="tdlog" role="status" aria-live="polite" hidden></p>
+  <div id="tdSum" hidden></div>
+  <div class="row"><span class="hint" id="tdMsg" role="alert"></span><button type="button" class="sec" id="tdClose">Schließen</button><button type="button" class="pri" id="tdGo">Daten prüfen</button></div>
  </div>
 </dialog>
 
