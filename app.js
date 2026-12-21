@@ -1461,7 +1461,8 @@ async function delSec(pid, sid) {
 
 /* ---------- Bestätigen ---------- */
 const cf = $('#cf');
-function ask(msg, ok) { return new Promise(res => { $('#cfMsg').textContent = msg; $('#cfOk').textContent = ok || 'Löschen'; cf.returnValue = ''; cf.showModal(); cf.addEventListener('close', () => res(cf.returnValue === 'ok'), { once: true }); }); }
+// hold: so viele ms bleibt der Bestätigen-Knopf gesperrt, damit ein schneller Doppeltipp nicht gleich zwei Fragen bestätigt
+function ask(msg, ok, hold = 0) { return new Promise(res => { const b = $('#cfOk'); $('#cfMsg').textContent = msg; b.textContent = ok || 'Löschen'; b.disabled = hold > 0; if (hold) setTimeout(() => { b.disabled = false; }, hold); cf.returnValue = ''; cf.showModal(); cf.addEventListener('close', () => { b.disabled = false; res(cf.returnValue === 'ok'); }, { once: true }); }); }
 
 /* ---------- Alle Aufgaben löschen ---------- */
 // Offene und erledigte Aufgaben (auch im Archiv) samt ihren Dateien. Projekte, Projekt-Kommentare, Filter und Einstellungen bleiben.
@@ -1476,6 +1477,8 @@ async function wipeAll() {
   if (!n) { toast('Es gibt keine Aufgaben zum Löschen.'); return; }
   const files = new Map(); for (const t of [...live, ...arc]) for (const x of notesOf(t)) if (x.file?.id) files.set(x.file.id, x.file.n || 1);
   if (!await ask(`Alle ${fmtN(n)} Aufgaben endgültig löschen, offene und erledigte${files.size ? ', mit ' + pl(files.size, 'Datei', 'Dateien') : ''}? Projekte bleiben.`, 'Alle löschen')) return;
+  // Zweite Rückfrage, weil sich das nicht rückgängig machen lässt
+  if (!await ask(`Wirklich? ${pl(n, 'Aufgabe', 'Aufgaben')} werden gelöscht und lassen sich nicht wiederherstellen.`, 'Endgültig löschen', 900)) return;
   wiping = true;
   try {
     if (dd.open) dd.close(); if (ms.open) ms.close();
