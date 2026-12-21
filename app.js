@@ -615,20 +615,20 @@ function voDone(pred, title = 'Erledigt') {
 
 
 const voSig = o => ':' + JSON.stringify(o) + (S.sel ? ':s' : '');
-const voTools = (o, extra = '') => extra + `<button type="button" class="vbtn${voDiff(o) ? ' on' : ''}" id="voBtn" aria-haspopup="dialog" aria-label="Anzeige${voDiff(o) ? ' (angepasst)' : ''}" title="Anzeige">${I.sliders}<span>Anzeige</span></button><button type="button" class="vbtn mbtn" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Weitere Aktionen" title="Weitere Aktionen">${I.dots}</button>`;
+const voTools = (o, extra = '') => `<span class="vcap">${extra}<button type="button" class="vbtn${voDiff(o) ? ' on' : ''}" id="voBtn" aria-haspopup="dialog" aria-label="Anzeige${voDiff(o) ? ' (angepasst)' : ''}" title="Anzeige">${I.sliders}<span>Anzeige</span></button><button type="button" class="vbtn mbtn" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Weitere Aktionen" title="Weitere Aktionen">${I.dots}</button></span>`;
 const voNone = () => empty('Keine passenden Aufgaben', 'Unter „Anzeige“ ist ein Filter gesetzt.') + '<button class="lnk voreset" type="button" data-act="voreset">Filter zurücksetzen</button>';
 let toolsKey = '';
-function setTools(key, html) { if (key === toolsKey) return; toolsKey = key; $('#tools').innerHTML = html; }
+function setTools(key, html, cap = '') { if (key === toolsKey) return; toolsKey = key; $('#tools').innerHTML = html; $('#ncap').innerHTML = cap; }
 function renderMain() {
   const v = S.view, t0 = today(), L = $('#list'); S.rows = [];
-  let h = '', title = '', sub = '', tk = v.k, tools = '';
+  let h = '', title = '', sub = '', tk = v.k, tools = '', cap = '';
   if (!S.loaded && !S.tasks.size) { $('#title').textContent = v.k === 'today' ? 'Heute' : 'Häkchen'; $('#sub').textContent = ''; setTools('', ''); L.innerHTML = '<p class="loading">Lade deine Aufgaben …</p>'; return; }
   const first = !S.tasks.size;
   const hello = empty('Willkommen bei Häkchen', 'Leg mit dem Plus los oder drück Q. Schreib einfach drauflos, zum Beispiel <code>Steuer abgeben 31.7. p1 #Finanzen</code> oder <code>Blumen gießen jeden Montag</code>.');
   const lateBtn = '<button class="lnk" type="button" data-act="resched">Auf heute verschieben</button>';
   if (v.k === 'today') {
     title = 'Heute'; sub = WD[pd(t0).getDay()] + ', ' + pd(t0).getDate() + '. ' + MONL[pd(t0).getMonth()];
-    const o = vo(), flt = voDiff({ ...o, done: false, group: 'auto', sort: 'auto' }) > 0; tools = voTools(o); tk = 'today' + voSig(o);
+    const o = vo(), flt = voDiff({ ...o, done: false, group: 'auto', sort: 'auto' }) > 0; cap = voTools(o); tk = 'today' + voSig(o);
     const ts = voFilter(opn().filter(t => isDate(t.due) && t.due <= t0), o);
     if (o.group === 'auto') {
       const late = ts.filter(t => t.due < t0).sort(voSort(o, byDue)), now = ts.filter(t => t.due === t0).sort(voSort(o, byPrio));
@@ -648,7 +648,7 @@ function renderMain() {
     else {
       const o = vo(), base = p ? { project: p.id } : {}, g = o.group === 'auto' ? (p ? 'sec' : 'none') : o.group, flt = voDiff({ ...o, done: false, group: 'auto', sort: 'auto' }) > 0;
       title = p ? p.name : 'Eingang'; tk = v.k + ':' + (p ? p.id + p.name + p.color + secsOf(p).length : '') + voSig(o);
-      tools = voTools(o);
+      cap = voTools(o);
       const mine = t => !t.parent && (p ? t.project === p.id : isInbox(t)), all0 = opn().filter(mine), ts = voFilter(all0, o).sort(voSort(o, ord));
       sub = all0.length ? all0.length + (all0.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben') : '';
       const secs = g === 'sec' ? secsOf(p) : [], sids = new Set(secs.map(x => x.id)), loose = secs.length ? ts.filter(t => !sids.has(t.section)) : ts;
@@ -666,7 +666,7 @@ function renderMain() {
     }
   } else if (v.k === 'upcoming') {
     title = 'Demnächst'; const o = vo(); tk = 'upcoming' + voSig(o);
-    tools = voTools(o, o.layout !== 'list' ? '' : `<button type="button" class="rnd upcal" data-act="upmon" aria-label="Monat zeigen">${sv('<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3M16 3v3"/><circle cx="8.5" cy="11" r=".9" fill="currentColor"/><circle cx="12" cy="11" r=".9" fill="currentColor"/><circle cx="15.5" cy="11" r=".9" fill="currentColor"/><circle cx="8.5" cy="15" r=".9" fill="currentColor"/><circle cx="12" cy="15" r=".9" fill="currentColor"/>')}</button>`);
+    cap = voTools(o, o.layout !== 'list' ? '' : `<button type="button" class="rnd upcal" data-act="upmon" aria-label="Monat zeigen">${sv('<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3M16 3v3"/><circle cx="8.5" cy="11" r=".9" fill="currentColor"/><circle cx="12" cy="11" r=".9" fill="currentColor"/><circle cx="15.5" cy="11" r=".9" fill="currentColor"/><circle cx="8.5" cy="15" r=".9" fill="currentColor"/><circle cx="12" cy="15" r=".9" fill="currentColor"/>')}</button>`);
     if (!S.upSel || S.upSel < t0) S.upSel = t0;
     if (o.layout === 'list') {
     const ts = voFilter(opn().filter(t => isDate(t.due)), o).sort(voSort(o, byDue)), late = ts.filter(t => t.due < t0);
@@ -682,7 +682,7 @@ function renderMain() {
     }
   } else if (v.k === 'label') {
     const o = vo(), base = { labels: [v.id] }, all0 = opn().filter(t => labelsOf(t).includes(v.id)), ts = voFilter(all0, o).sort(voSort(o, byDue));
-    title = v.id; sub = 'Label'; tk = 'label:' + v.id + voSig(o); tools = voTools(o);
+    title = v.id; sub = 'Label'; tk = 'label:' + v.id + voSig(o); cap = voTools(o);
     h = !ts.length ? (all0.length ? voNone() : empty('Keine offenen Aufgaben', 'Mit diesem Label ist gerade nichts zu tun.') + addLine(base))
       : o.group === 'auto' ? grp('', ts, { proj: 1, par: 1 }, '', base) : voGroups(ts, o.group, voSort(o, byDue)).map(x => voGrpHtml(x, { proj: 1, par: 1 }, base)).join('');
     if (o.done) h += voDone(t => labelsOf(t).includes(v.id));
@@ -691,7 +691,7 @@ function renderMain() {
     if (!f || f.kind !== 'filter') { title = 'Filter'; h = S.loaded ? empty('Filter nicht gefunden', 'Er wurde vielleicht gelöscht.') : '<p class="loading">Lade …</p>'; }
     else {
       const o = vo(), c = fCompile(f.q), srt = voSort(o, byDue), ro = { proj: 1, par: 1 };
-      title = f.name; sub = f.q; tk = 'filter:' + f.id + f.name + f.q + voSig(o); tools = voTools(o);
+      title = f.name; sub = f.q; tk = 'filter:' + f.id + f.name + f.q + voSig(o); cap = voTools(o);
       const all0 = opn().filter(c.any), ts0 = voFilter(all0, o);
       if (!ts0.length) h = all0.length ? voNone() : empty('Nichts gefunden', 'Gerade passt keine offene Aufgabe zu diesem Filter.');
       else if (o.group !== 'auto') h = voGroups(ts0, o.group, srt).map(x => voGrpHtml(x, ro, {})).join('');
@@ -766,13 +766,22 @@ function renderMain() {
   const lay = voOk(v) ? vo(v).layout : 'list';
   if (lay !== 'list') { S.rows = []; h = layoutView(v, vo(v)); }
   document.body.dataset.v = v.k; document.body.dataset.lay = lay;
-  $('#title').textContent = title; $('#sub').textContent = sub; setTools(tk, tools); L.innerHTML = h;
+  $('#title').textContent = title; $('#sub').textContent = sub; $('#nbT').textContent = title; $('#nbS').textContent = sub; setTools(tk, tools, cap); L.innerHTML = h;
   if (v.k === 'upcoming') upVars();
   if (S.sel) selBar();
   $('#back').hidden = !['proj', 'label', 'upcoming', 'done', 'filter', 'fl', 'settings'].includes(v.k); status();
   $('#backT').textContent = S.backTo?.k === 'fl' ? 'Filter & Labels' : 'Durchsuchen';
   document.title = title && title !== 'Häkchen' ? title + ' · Häkchen' : 'Häkchen';
+  nbSpy();
 }
+// Große Überschrift: Sobald sie unter der Leiste oben verschwindet, steht der Titel dort klein
+let nbRaf = 0;
+function nbSpy() {
+  nbRaf = 0; const sc = $('#scroller'), nb = $('#nbar'), h = $('#title'), b = document.body.classList;
+  b.toggle('sc-e', sc.scrollTop > 2);
+  b.toggle('sc-t', sc.scrollTop > 2 && (!h.offsetHeight || h.getBoundingClientRect().bottom < nb.getBoundingClientRect().bottom + 2));
+}
+$('#scroller').addEventListener('scroll', () => { if (!nbRaf) nbRaf = requestAnimationFrame(nbSpy); }, { passive: true });
 function renderSide() {
   const t0 = today(), op = opn(), v = S.view;
   const nTo = op.filter(t => isDate(t.due) && t.due <= t0).length, nIn = op.filter(t => !t.parent && isInbox(t)).length;
@@ -833,7 +842,7 @@ function upStrip() {
 }
 // Höhe der festen Kopfzeilen, damit die Tagesüberschriften darunter kleben
 function upVars() {
-  const top = $('.top'), st = $('#ustrip'); if (!st) return;
+  const top = $('#nbar'), st = $('#ustrip'); if (!st) return;
   const th = getComputedStyle(top).position === 'sticky' ? top.offsetHeight : 0, r = document.documentElement.style;
   r.setProperty('--toph', th + 'px'); r.setProperty('--uph', (th + st.offsetHeight) + 'px');
 }
@@ -885,7 +894,7 @@ function upSpy() {
 }
 $('#scroller').addEventListener('scroll', () => { if (S.view.k === 'upcoming' && !upRaf) upRaf = requestAnimationFrame(upSpy); }, { passive: true });
 addEventListener('resize', () => { if (S.view.k === 'upcoming') upVars(); });
-$('#tools').addEventListener('click', e => { if (e.target.closest('[data-act="upmon"]')) upToggle(); });
+$('#ncap').addEventListener('click', e => { if (e.target.closest('[data-act="upmon"]')) upToggle(); });
 // Wischen über die Tage wechselt die Woche (aufgeklappt den Monat), am Griff nach unten oder oben ziehen klappt auf und zu
 $('#list').addEventListener('pointerdown', e => { const z = e.target.closest('#ustrip .udays, #ustrip .ugrab'); if (z && e.isPrimary) upSw = { x: e.clientX, y: e.clientY, id: e.pointerId, grab: z.classList.contains('ugrab') }; });
 document.addEventListener('pointerup', e => {
@@ -1014,8 +1023,8 @@ $('#tabs').addEventListener('click', e => {
 });
 $('#back').onclick = () => go(S.backTo || { k: 'browse' });
 $('#tools').addEventListener('change', e => { if (e.target.id === 'doneProj') { S.doneProj = e.target.value; S.doneLimit = 100; renderMain(); } });
-$('#tools').addEventListener('pointerdown', () => { mnHeld = mnu.matches(':popover-open') ? MU?.btn : null; });
-$('#tools').addEventListener('click', e => {
+$('#ncap').addEventListener('pointerdown', () => { mnHeld = mnu.matches(':popover-open') ? MU?.btn : null; });
+$('#ncap').addEventListener('click', e => {
   if (e.target.closest('#voBtn')) voOpen(e.target.closest('#voBtn'));
   const mb = e.target.closest('#moreBtn'); if (mb) moreMenu(mb);
 });
