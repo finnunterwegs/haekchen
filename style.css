@@ -107,6 +107,7 @@ ul{list-style:none;margin:0;padding:0}
 .blist{list-style:none;margin:4px 0 0;padding:0}
 .blist .nv{min-height:46px;font-size:16px;padding:0 6px}
 .blist .nv svg{color:var(--mute)}
+.blist .nv.danger,.blist .nv.danger svg{color:var(--late)}
 .blist .nv .dot{margin:0 5px}
 .plink{list-style:none}
 .plink .nv{min-height:46px;padding:0 4px;border-bottom:1px solid var(--line);border-radius:0}

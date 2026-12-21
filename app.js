@@ -723,7 +723,7 @@ function renderMain() {
       + `<section class="bsec"><div class="bsh"><span class="bsht">Produktivität</span></div><div class="bcard"><ul class="blist">${act('gostats', I.chart, 'Statistik')}${act('goact', I.pulse, 'Aktivität')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">Wischen in Listen</span></div><div class="bcard"><ul class="blist">${swSel('r', 'Nach rechts wischen')}${swSel('l', 'Nach links wischen')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">App</span></div><div class="bcard"><ul class="blist">${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}</ul></div></section>`
-      + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}</ul></div></section>`;
+      + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}<li><button class="nv danger" type="button" data-act="wipe">${I.trash}<span>Alle Aufgaben löschen</span></button></li></ul></div></section>`;
   } else if (v.k === 'search') {
     title = 'Suchen'; sub = v.q ? '„' + v.q + '“' : ''; tk = 'search';
     tools = `<label class="msrch">${I.search}<input id="mq" type="search" placeholder="Aufgaben und Projekte" aria-label="Aufgaben und Projekte durchsuchen" autocomplete="off" enterkeyhint="search" value="${esc(v.q)}"></label>`;
@@ -1021,6 +1021,7 @@ $('#list').addEventListener('click', e => {
   if (act === 'caltoday') { S.calMon = today().slice(0, 7); S.calSel = today(); renderMain(); return; }
   if (act === 'addsec') { openSec(S.view.id, null); return; }
   if (act === 'bk') { $('#bkBtn').click(); return; }
+  if (act === 'wipe') { wipeAll(); return; }
   if (act === 'gostats') { go({ k: 'stats' }); return; }
   if (act === 'goact') { go({ k: 'act' }); return; }
   if (act === 'pcopen') { openPc(a.dataset.p); return; }
@@ -1461,6 +1462,37 @@ async function delSec(pid, sid) {
 /* ---------- Bestätigen ---------- */
 const cf = $('#cf');
 function ask(msg, ok) { return new Promise(res => { $('#cfMsg').textContent = msg; $('#cfOk').textContent = ok || 'Löschen'; cf.returnValue = ''; cf.showModal(); cf.addEventListener('close', () => res(cf.returnValue === 'ok'), { once: true }); }); }
+
+/* ---------- Alle Aufgaben löschen ---------- */
+// Offene und erledigte Aufgaben (auch im Archiv) samt ihren Dateien. Projekte, Projekt-Kommentare, Filter und Einstellungen bleiben.
+// Ein neuer Todoist-Import holt danach alles frisch, weil Häkchen die Aufgaben nicht mehr kennt.
+let wiping = false;
+async function wipeAll() {
+  if (wiping) return;
+  if (!fs || !S.uid || !S.loaded || !ARC.idxReady) { toast('Noch nicht verbunden. Versuch es gleich noch einmal.'); return; }
+  await loadArchive();
+  if (ARC.failSig) { toast('Die erledigten Aufgaben lassen sich gerade nicht laden. Prüfe die Verbindung.'); return; }
+  const live = all().filter(t => !isPcT(t)), arc = arcOnly().filter(t => !isPcT(t)), n = live.length + arc.length;
+  if (!n) { toast('Es gibt keine Aufgaben zum Löschen.'); return; }
+  const files = new Map(); for (const t of [...live, ...arc]) for (const x of notesOf(t)) if (x.file?.id) files.set(x.file.id, x.file.n || 1);
+  if (!await ask(`Alle ${fmtN(n)} Aufgaben endgültig löschen, offene und erledigte${files.size ? ', mit ' + pl(files.size, 'Datei', 'Dateien') : ''}? Projekte bleiben.`, 'Alle löschen')) return;
+  wiping = true;
+  try {
+    if (dd.open) dd.close(); if (ms.open) ms.close();
+    const refs = live.map(t => fb.doc(fs, 'users', S.uid, 'tasks', t.id));
+    for (const cid of Object.keys(ARC.idx)) refs.push(arcRef(cid));
+    for (const [id, k] of files) for (let i = 0; i < k; i++) refs.push(fileRef(id, i));
+    for (const t of live) { S.tasks.delete(t.id); const k = 'tasks/' + t.id; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); S.sel?.delete(t.id); }
+    for (const id of files.keys()) fileCache.delete(id);
+    for (let i = 0; i < refs.length; i += 450) {
+      const b = fb.writeBatch(fs); for (const r of refs.slice(i, i + 450)) b.delete(r);
+      if (i + 450 >= refs.length) b.set(arcIdxRef(), { chunks: {} });
+      b.commit().catch(fail);
+    }
+    resetArc(); ARC.idxReady = true; ARC.loaded = true;
+    bump(); render(); toast(pl(n, 'Aufgabe', 'Aufgaben') + ' gelöscht');
+  } finally { wiping = false; }
+}
 
 /* ---------- Sicherung ---------- */
 const bk = $('#bk');
