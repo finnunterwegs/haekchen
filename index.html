@@ -50,6 +50,7 @@
    <span id="sync">Verbinde …</span>
    <button type="button" id="instBtn" hidden>Als App installieren</button>
    <button type="button" id="bkBtn">Daten sichern &amp; importieren</button>
+   <button type="button" id="shrBtn">Aus anderen Apps hinzufügen</button>
    <button type="button" id="outBtn">Abmelden</button>
    <span class="who" id="who"></span>
    <span class="keys">Tasten: Q neue Aufgabe · / suchen · H heute · E Eingang · D demnächst</span>
@@ -115,7 +116,10 @@
    <div class="fl"><label for="dDue"><span>Datum</span></label><input id="dDue" type="date">
     <div class="qds"><button type="button" data-qd="0">Heute</button><button type="button" data-qd="1">Morgen</button><button type="button" data-qd="nw">Nächste Woche</button><button type="button" data-qd="x">Kein Datum</button></div></div>
    <label class="fl"><span>Uhrzeit</span><input id="dTime" type="time"></label>
-   <label class="fl"><span>Wiederholen</span><select id="dRec"></select></label>
+   <div class="fl"><label for="dRec"><span>Wiederholen</span></label><select id="dRec"></select>
+    <label class="cbl" id="dAftL" hidden><input type="checkbox" id="dAft"><span>Ab Erledigung zählen</span></label></div>
+   <div class="fl"><label for="dDl"><span>Frist</span></label><div class="dlr"><input id="dDl" type="date"><button type="button" class="clr" id="dDlX" aria-label="Frist entfernen" title="Frist entfernen" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div></div>
+   <label class="fl" id="dPreL" hidden><span>Vorher in „Heute“ zeigen</span><select id="dPre"></select></label>
    <label class="fl"><span>Priorität</span><select id="dPrio"><option value="1">Priorität 1</option><option value="2">Priorität 2</option><option value="3">Priorität 3</option><option value="4">Priorität 4</option></select></label>
    <div class="fl"><label for="dLab"><span>Labels</span></label><div class="labs" id="dLabs"></div><input id="dLab" class="in" type="text" placeholder="Label + Enter" list="labList" autocomplete="off" enterkeyhint="done"><datalist id="labList"></datalist></div>
    <div class="meta-s" id="dMeta"></div>
@@ -129,6 +133,7 @@
   <label class="fl"><span>Name</span><input id="pName" class="in" type="text" maxlength="60" required></label>
   <label class="fl"><span>Liegt in Projekt</span><select id="pPar"></select></label>
   <label class="fl"><span>Abschnitte, einer pro Zeile</span><textarea id="pSecs" class="in" rows="4" placeholder="z. B. Einkaufen&#10;Anrufen"></textarea></label>
+  <label class="fl"><span>Aufgaben vorher in „Heute“ zeigen</span><select id="pPre"></select></label>
   <div class="sw" id="pSw" role="radiogroup" aria-label="Farbe"></div>
   <div class="row"><button type="button" class="danger" id="pDel">Projekt löschen</button><button type="button" class="sec" id="pCancel">Abbrechen</button><button type="submit" class="pri">Speichern</button></div>
  </form>
@@ -155,6 +160,7 @@
   </div>
   <div class="dsr"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Zeit</span><b id="dsTimeV">Keine</b><button type="button" class="clr" id="dsTimeX" aria-label="Zeit entfernen" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button><svg class="chv" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><input type="time" id="dsTime" aria-label="Zeit"></div>
   <div class="dsr"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12v-1a5 5 0 015-5h11M7 21l-3-3 3-3"/><path d="M20 12v1a5 5 0 01-5 5H4"/></svg><span>Wiederholen</span><b id="dsRecV">Keine</b><svg class="chv" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4"/></svg><select id="dsRec" aria-label="Wiederholen"></select></div>
+  <label class="dsr dsaft" id="dsAftL" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4 10-10"/></svg><span>Ab Erledigung zählen</span><input type="checkbox" id="dsAft" class="tgl"></label>
  </div>
 </dialog>
 
@@ -223,6 +229,30 @@
   <ol><li>Diese Seite in Safari öffnen (ab macOS Sonoma).</li><li>Im Menü „Ablage“ auf „Zum Dock hinzufügen …“ klicken.</li></ol>
   <p>Danach startet Häkchen wie eine eigene App, ohne Browserleiste. In jeder installierten App meldest du dich einmal an.</p>
   <div class="row"><button type="button" class="pri" id="instClose">Verstanden</button></div>
+ </div>
+</dialog>
+
+<dialog id="shr" aria-labelledby="shrH">
+ <div class="pad">
+  <h3 id="shrH">Aus anderen Apps hinzufügen</h3>
+  <p>Mit einem Kurzbefehl schickst du Links und Texte aus Safari, Mail oder Notizen über das Teilen-Menü an Häkchen. Die Schnelleingabe öffnet sich dann schon ausgefüllt.</p>
+  <h4>iPhone und iPad: Kurzbefehl anlegen</h4>
+  <ol>
+   <li>Die App „Kurzbefehle“ öffnen und auf <b>+</b> tippen.</li>
+   <li>Oben auf den Namen tippen, „Umbenennen“ wählen und <b>Zu Häkchen</b> eintragen.</li>
+   <li>Auf das <b>ⓘ</b> tippen und <b>Im Share-Sheet anzeigen</b> einschalten.</li>
+   <li>Oben im Kurzbefehl bei „Wenn keine Eingabe vorhanden ist“ <b>Nach Text fragen</b> wählen. Dann klappt er auch per Siri und vom Home-Bildschirm.</li>
+   <li>Die Aktion <b>URL codieren</b> hinzufügen. Sie bekommt die Kurzbefehleingabe.</li>
+   <li>Die Aktion <b>Text</b> hinzufügen. Diese Adresse eintragen und direkt dahinter die Variable <b>URL-codierter Text</b> einsetzen:
+    <div class="cpy"><code id="shrUrl"></code><button type="button" class="btn" id="shrCopy">Kopieren</button></div></li>
+   <li>Die Aktion <b>URLs öffnen</b> hinzufügen. Fertig.</li>
+  </ol>
+  <p class="hint">Der Kurzbefehl öffnet Häkchen in Safari. Melde dich dort einmal an. Mit „Hey Siri, Zu Häkchen“ kannst du Aufgaben auch diktieren.</p>
+  <h4>Android</h4>
+  <p>Installiere Häkchen in Chrome als App. Danach steht es direkt im Teilen-Menü.</p>
+  <h4>Mac</h4>
+  <p>In der Menüleisten-App öffnet dein Tastenkürzel die Schnelleingabe.</p>
+  <div class="row"><a class="btn" id="shrTest" href="./">Ausprobieren</a><button type="button" class="pri" id="shrClose">Fertig</button></div>
  </div>
 </dialog>
 

@@ -72,3 +72,13 @@ Bedienung:
 | `p1` … `p4` | Priorität |
 | `#Projekt` | Projekt (wird angelegt, falls es noch fehlt) |
 | `@label` | Label |
+| `{Freitag}`, `{31.1.}` | Frist (zusätzlich zum Datum) |
+| `alle! 3 Tage`, `jeden! Montag`, `alle 2 Wochen ab Erledigung` | Wiederholung, die ab dem Abhaken zählt |
+
+Eine kopierte Liste mit mehreren Zeilen wird beim Einfügen zu einzelnen Aufgaben. Eingerückte Zeilen werden Unteraufgaben.
+
+## Weitere Funktionen
+
+- **Bald fällig:** Im Projekt (z. B. Geburtstage) oder in einer Aufgabe einstellen, wie viele Tage vorher sie schon in *Heute* erscheint. Dort stehen auch Aufgaben, deren Frist erreicht ist.
+- **Sortieren per Ziehen:** Im Eingang und in Projekten mit Sortierung *Manuell*. Mit der Maus einfach ziehen, auf dem Handy kurz gedrückt halten. Nach rechts ziehen macht eine Unteraufgabe.
+- **Aus anderen Apps:** `…/haekchen/?add=Text` öffnet die Schnelleingabe ausgefüllt. Die Anleitung für einen iOS-Kurzbefehl steht in der App unter *Aus anderen Apps hinzufügen*.

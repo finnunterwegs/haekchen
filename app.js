@@ -43,7 +43,8 @@ const REC = [['', 'Nie'], ['d1', 'Täglich'], ['wd1', 'Werktags'], ['w1', 'Wöch
 const recKey = r => r && r.u ? r.u + (r.n || 1) : '';
 function keyRec(k, due) { if (!k) return null; const m = String(k).match(/^(wd|mw|d|w|m|y)(\d{1,3})$/); if (!m) return null; const r = { u: m[1], n: Math.max(1, +m[2]) }; if ((r.u === 'm' || r.u === 'y') && due) r.day = pd(due).getDate(); if (r.u === 'mw' && due) r.nth = nthOf(due); return r; }
 function normR(r) { if (!r || typeof r !== 'object') return null; const x = keyRec(recKey(r)); if (!x) return null; if (Number.isInteger(r.day) && r.day > 0 && r.day < 32) x.day = r.day; if (x.u === 'mw' && Number.isInteger(r.nth) && r.nth > 0 && r.nth < 6) x.nth = r.nth; if (r.after === true) x.after = true; return x; }
-function recText(r, due) {
+const recText = (r, due) => { const x = recBase(r, due); return x && r.after && r.u !== 'mw' ? x + ' ab Erledigung' : x; };
+function recBase(r, due) {
   if (!r) return ''; const n = r.n || 1;
   if (r.u === 'wd') return 'werktags';
   if (r.u === 'd') return n === 1 ? 'täglich' : 'alle ' + n + ' Tage';
@@ -54,11 +55,14 @@ function recText(r, due) {
   return '';
 }
 function nextDue(r, due) {
-  const t = today(), n = r.n || 1;
-  const step = x => r.u === 'mw' ? (d => nthIn(d.getFullYear(), d.getMonth() + n, d.getDay(), r.nth || nthOf(x)))(pd(x)) : r.u === 'd' ? addD(x, n) : r.u === 'w' ? addD(x, 7 * n) : r.u === 'm' ? addM(x, n, r.day) : r.u === 'y' ? addM(x, 12 * n, r.day) : r.u === 'wd' ? nextWork(addD(x, 1)) : addD(x, 1);
+  const t = today(), n = r.n || 1, aft = r.after && r.u !== 'mw', day = aft ? undefined : r.day;
+  const step = x => r.u === 'mw' ? (d => nthIn(d.getFullYear(), d.getMonth() + n, d.getDay(), r.nth || nthOf(x)))(pd(x)) : r.u === 'd' ? addD(x, n) : r.u === 'w' ? addD(x, 7 * n) : r.u === 'm' ? addM(x, n, day) : r.u === 'y' ? addM(x, 12 * n, day) : r.u === 'wd' ? nextWork(addD(x, 1)) : addD(x, 1);
+  // „Ab Erledigung“: der nächste Termin zählt vom Tag des Abhakens, nicht vom alten Datum
+  if (aft) return step(t);
   let d = step(due || t), g = 0; while (d <= t && g++ < 2000) d = step(d); return d;
 }
 const recStart = r => r.u === 'wd' ? nextWork(today()) : today();
+const keepAfter = (r, old) => { if (r && old?.after && r.u !== 'mw') r.after = true; return r; };
 function recOpts(k, due) {
   let o = REC.map(([v, l]) => `<option value="${v}"${v === k ? ' selected' : ''}>${l}</option>`).join('');
   if (k && !REC.some(x => x[0] === k)) { const r = keyRec(k, due); if (r) o += `<option value="${esc(k)}" selected>${esc(recText(r, due))}</option>`; }
@@ -94,7 +98,10 @@ const I = {
   note: sv('<path d="M5 5h14v10H10l-5 4z"/>'),
   file: sv('<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>'),
   phone: sv('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>'),
-  imp: sv('<path d="M12 3v10M8 9.5l4 4 4-4"/><path d="M4 14v4a2 2 0 002 2h12a2 2 0 002-2v-4"/>')
+  imp: sv('<path d="M12 3v10M8 9.5l4 4 4-4"/><path d="M4 14v4a2 2 0 002 2h12a2 2 0 002-2v-4"/>'),
+  target: sv('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
+  share: sv('<path d="M12 15V3.5M8 7.5l4-4 4 4"/><path d="M8 11H6.5A1.5 1.5 0 005 12.5v7A1.5 1.5 0 006.5 21h11a1.5 1.5 0 001.5-1.5v-7a1.5 1.5 0 00-1.5-1.5H16"/>'),
+  eye: sv('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>')
 };
 const todayIcon = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><text x="12" y="17.2" text-anchor="middle" font-size="9.5" font-weight="600" fill="currentColor" font-family="-apple-system,system-ui,sans-serif">${d}</text></svg>`;
 const ART = `<svg viewBox="0 0 240 170" aria-hidden="true"><ellipse cx="120" cy="156" rx="84" ry="8" fill="var(--line)"/><rect x="58" y="22" width="124" height="128" rx="14" fill="var(--side)"/><rect x="58" y="22" width="124" height="128" rx="14" fill="none" stroke="var(--line)" stroke-width="2"/><rect x="92" y="12" width="56" height="20" rx="7" fill="var(--ink)"/><g stroke="var(--mute)" stroke-width="5" stroke-linecap="round" opacity=".45"><path d="M100 62h56M100 88h46M100 114h52"/></g><g fill="none" stroke-width="3"><circle cx="82" cy="62" r="8" stroke="var(--p3)"/><circle cx="82" cy="88" r="8" stroke="var(--p2)"/><circle cx="82" cy="114" r="8" stroke="var(--p4)"/></g><circle cx="176" cy="122" r="26" fill="var(--acc)"/><path d="M164 122.5l8 8 15-17" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -346,9 +353,13 @@ const MNRE = Object.keys(MN).sort((a, b) => b.length - a.length).join('|');
 const UNIT = { tag: 'd', tage: 'd', day: 'd', days: 'd', woche: 'w', wochen: 'w', week: 'w', weeks: 'w', monat: 'm', monate: 'm', month: 'm', months: 'm', jahr: 'y', jahre: 'y', year: 'y', years: 'y' };
 function mkDate(y, m, d) { const x = new Date(y, m, d); return x.getMonth() === m && x.getDate() === d ? ymd(x) : null; }
 function parse(text) {
-  const r = { title: '', due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, chips: [] };
-  let s = ' ' + text + ' ';
+  const r = { title: '', due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, deadline: null, chips: [] };
+  let s = ' ' + text + ' ', aft = false;
   const take = (re, fn, g) => { s = s.replace(new RegExp('(^|\\s)(?:' + re + ')(?=\\s|$|[,.!?;])', g ? 'gi' : 'i'), (...a) => fn(a.slice(2, -2)) === false ? a[0] : ' '); };
+  // Frist in geschweiften Klammern, wie in Todoist: {Freitag}, {31.1.}
+  s = s.replace(/\{([^{}\n]{1,40})\}/, (m, x) => { const q = parse('x ' + x); if (q.title !== 'x' || !q.due) return m; r.deadline = q.due; return ' '; });
+  // „alle! 3 Tage“ oder „jeden! Montag“ zählt ab Erledigung (Todoist schreibt every!)
+  s = s.replace(/(^|\s)(alle|jeden|jede|jedes|every)!(?=\s)/gi, (m, a, w) => { aft = true; return a + w; });
   take('p([1-4])', g => { r.prio = +g[0]; });
   take('!!([1-4])', g => { r.prio = +g[0]; });
   for (const p of projList().slice().sort((a, b) => String(b.name).length - String(a.name).length)) { if (r.proj) break; if (p.name) take('#' + reEsc(String(p.name)), () => { r.proj = p.id; }); }
@@ -364,6 +375,8 @@ function parse(text) {
   take('wöchentlich|woechentlich|weekly', () => { r.recur = { n: 1, u: 'w' }; });
   take('monatlich|monthly', () => { r.recur = { n: 1, u: 'm' }; });
   take('jährlich|jaehrlich|yearly|annually', () => { r.recur = { n: 1, u: 'y' }; });
+  if (r.recur) take('(?:ab|nach)\\s+(?:der\\s+)?erledigung|after\\s+completion', () => { aft = true; });
+  if (r.recur && aft && r.recur.u !== 'mw') r.recur.after = true;
   take('übermorgen|uebermorgen', () => { r.due = addD(today(), 2); });
   take('heute|today|tdy', () => { r.due = today(); });
   take('morgen|tomorrow|tmr', () => { r.due = addD(today(), 1); });
@@ -379,12 +392,13 @@ function parse(text) {
   take('(?:um\\s+)?([01]?\\d|2[0-3])(?:\\.([0-5]\\d))?\\s*uhr', g => { r.time = pad(+g[0]) + ':' + (g[1] || '00'); });
   take('(?:at\\s+)?(1[0-2]|0?[1-9])(?::([0-5]\\d))?\\s*(am|pm)', g => { let h = +g[0] % 12; if (g[2].toLowerCase() === 'pm') h += 12; r.time = pad(h) + ':' + (g[1] || '00'); });
   r.title = s.replace(/\s+/g, ' ').trim();
-  if (!r.title) return { ...r, title: text.trim(), due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, chips: [] };
+  if (!r.title) return { ...r, title: text.trim(), due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, deadline: null, chips: [] };
   if (r.recur && !r.due) r.due = recStart(r.recur);
   if (r.time && !r.due) r.due = today();
   if (r.recur && (r.recur.u === 'm' || r.recur.u === 'y')) r.recur.day = pd(r.due).getDate();
   if (r.due) r.chips.push([I.cal, dueLabel(r.due) + (r.time ? ', ' + r.time : '')]);
   if (r.recur) r.chips.push([I.rep, recText(r.recur, r.due)]);
+  if (r.deadline) r.chips.push([I.target, 'Frist ' + dueLabel(r.deadline)]);
   if (r.prio) r.chips.push([I.flag, 'Priorität ' + r.prio]);
   if (r.proj) r.chips.push([I.hash, P(r.proj).name]);
   if (r.projNew) r.chips.push([I.hash, r.projNew + ' (neu)']);
@@ -412,6 +426,11 @@ function projOpts(sel, nn) {
   return o;
 }
 const prioOf = t => [1, 2, 3, 4].includes(t.prio) ? t.prio : 4;
+const okPre = n => Number.isInteger(n) && n >= 0 && n <= 60;
+// Wie viele Tage vor dem Datum eine Aufgabe schon in „Heute“ erscheint (eigene Einstellung oder die des Projekts)
+const preOf = t => okPre(t.pre) ? t.pre : okPre(P(t.project).pre) ? P(t.project).pre : 0;
+const PRES = [[0, 'Nein'], [1, '1 Tag vorher'], [2, '2 Tage vorher'], [3, '3 Tage vorher'], [7, '1 Woche vorher'], [14, '2 Wochen vorher'], [30, '30 Tage vorher']];
+const preTxt = n => (PRES.find(x => x[0] === n) || [0, n + ' Tage vorher'])[1];
 const labelsOf = t => Array.isArray(t.labels) ? t.labels.filter(l => typeof l === 'string') : [];
 
 function row(t, o = {}) {
@@ -420,6 +439,7 @@ function row(t, o = {}) {
   const dc = n == null || t.done ? '' : n < 0 ? 'late' : n === 0 ? 'tod' : n === 1 ? 'tom' : n < 7 ? 'week' : '';
   if (isDate(t.due) && !o.noDate) meta.push(`<span class="due ${dc}">${I.cal}${esc(dueLabel(t.due))}${t.time ? ' ' + esc(t.time) : ''}${t.recur ? I.rep : ''}</span>`);
   else if (o.noDate && (t.time || t.recur)) meta.push(`<span class="due">${t.time ? I.clock + esc(t.time) : ''}${t.recur ? I.rep + esc(recText(t.recur, t.due)) : ''}</span>`);
+  if (isDate(t.deadline) && !t.done) { const m = diff(today(), t.deadline); meta.push(`<span class="dl${m < 0 ? ' late' : m <= 1 ? ' soon' : ''}" title="Frist: ${esc(longD(t.deadline))}">${I.target}${esc(dueLabel(t.deadline))}</span>`); }
   if (ks.length) meta.push(`<span title="Unteraufgaben">${I.sub}${kd}/${ks.length}</span>`);
   if (o.par && t.parent && anyTask(t.parent)) meta.push(`<span>${I.sub}${esc(anyTask(t.parent).title)}</span>`);
   for (const l of labelsOf(t)) meta.push(`<span>${I.tag}${esc(l)}</span>`);
@@ -460,9 +480,12 @@ function renderMain() {
   if (v.k === 'today') {
     title = 'Heute'; sub = WD[pd(t0).getDay()] + ', ' + pd(t0).getDate() + '. ' + MONL[pd(t0).getMonth()];
     const ts = opn().filter(t => isDate(t.due) && t.due <= t0), late = ts.filter(t => t.due < t0).sort(byDue), now = ts.filter(t => t.due === t0).sort(byPrio);
+    // Vorab: z. B. Geburtstage ein paar Tage früher zeigen; außerdem Fristen, die heute enden oder schon vorbei sind
+    const soon = opn().filter(t => (isDate(t.due) && t.due > t0 && preOf(t) && diff(t0, t.due) <= preOf(t)) || (isDate(t.deadline) && t.deadline <= t0 && !(isDate(t.due) && t.due <= t0))).sort((a, b) => (a.due || a.deadline).localeCompare(b.due || b.deadline) || byPrio(a, b));
     if (late.length) h += grp('Überfällig', late, { proj: 1, par: 1 }, lateBtn, null, 'late');
-    if (now.length || late.length) h += grp(late.length ? 'Heute' : '', now, { proj: 1, par: 1, noDate: 1 }, '', { due: t0 });
-    else h = first ? hello : empty('Heute ist alles erledigt', 'Genieß den Tag. Oder schau, was demnächst ansteht.') + addLine({ due: t0 });
+    if (now.length || late.length) h += grp(late.length || soon.length ? 'Heute' : '', now, { proj: 1, par: 1, noDate: 1 }, '', { due: t0 });
+    else if (!soon.length) h = first ? hello : empty('Heute ist alles erledigt', 'Genieß den Tag. Oder schau, was demnächst ansteht.') + addLine({ due: t0 });
+    if (soon.length) h += grp('Bald fällig', soon, { proj: 1, par: 1 }, '', null, 'soon');
   } else if (v.k === 'inbox' || v.k === 'proj') {
     const p = v.k === 'proj' ? S.projects.get(v.id) : null;
     if (v.k === 'proj' && !p) { title = 'Projekt'; h = S.loaded ? empty('Projekt nicht gefunden', 'Es wurde vielleicht gelöscht.') : '<p class="loading">Lade …</p>'; }
@@ -473,10 +496,10 @@ function renderMain() {
       sub = ts.length ? ts.length + (ts.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben') : '';
       const secs = secsOf(p), sids = new Set(secs.map(x => x.id)), loose = secs.length ? ts.filter(t => !sids.has(t.section)) : ts;
       if (secs.length) {
-        h = `<section class="grp">${loose.length ? `<ul>${tree(loose)}</ul>` : ''}${addLine({ project: p.id })}</section>`;
+        h = `<section class="grp" data-sec=""><ul>${tree(loose)}</ul>${addLine({ project: p.id })}</section>`;
         for (const sc of secs) {
           const st = ts.filter(t => t.section === sc.id), f = LS.get('fold.s.' + sc.id, false);
-          h += `<section class="grp sect"><h2><button class="fh" type="button" data-act="sfold" data-sid="${esc(sc.id)}" aria-expanded="${!f}">${I.chev}<span>${esc(sc.name)}</span></button> <b>${st.length || ''}</b><button class="smenu" type="button" data-act="smenu" data-sid="${esc(sc.id)}" aria-label="Abschnitt „${esc(sc.name)}“ bearbeiten" title="Abschnitt bearbeiten">${I.dots}</button></h2>${f ? '' : `<ul>${tree(st)}</ul>${addLine({ project: p.id, section: sc.id })}`}</section>`;
+          h += `<section class="grp sect" data-sec="${esc(sc.id)}"><h2><button class="fh" type="button" data-act="sfold" data-sid="${esc(sc.id)}" aria-expanded="${!f}">${I.chev}<span>${esc(sc.name)}</span></button> <b>${st.length || ''}</b><button class="smenu" type="button" data-act="smenu" data-sid="${esc(sc.id)}" aria-label="Abschnitt „${esc(sc.name)}“ bearbeiten" title="Abschnitt bearbeiten">${I.dots}</button></h2>${f ? '' : `<ul>${tree(st)}</ul>${addLine({ project: p.id, section: sc.id })}`}</section>`;
         }
       } else h = ts.length ? `<section class="grp"><ul>${tree(ts)}</ul>${addLine(p ? { project: p.id } : {})}</section>`
         : (first && !p ? hello : empty(p ? 'Noch nichts in diesem Projekt' : 'Dein Eingang ist leer', 'Alles, was dir einfällt, landet erst einmal hier. Sortieren kannst du später.') + addLine(p ? { project: p.id } : {}));
@@ -519,7 +542,7 @@ function renderMain() {
     const lc = new Map(); for (const t of op) for (const l of labelsOf(t)) lc.set(l, (lc.get(l) || 0) + 1);
     if (lc.size) h += `<section class="grp"><h2>Labels</h2><ul class="blist">${[...lc.keys()].sort((a, b) => a.localeCompare(b, 'de')).map(l => nv('label', esc(l), I.tag, lc.get(l), l)).join('')}</ul></section>`;
     const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
-    h += `<section class="grp"><h2>Konto</h2><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}${act('out', I.out, 'Abmelden')}</ul><p class="bfoot"><span id="bsync"></span><br>${esc(S.email || '')}</p></section>`;
+    h += `<section class="grp"><h2>Konto</h2><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}${act('out', I.out, 'Abmelden')}</ul><p class="bfoot"><span id="bsync"></span><br>${esc(S.email || '')}</p></section>`;
   } else if (v.k === 'done') {
     title = 'Erledigt'; loadArchive();
     const pf = S.doneProj && (S.doneProj === 'inbox' || S.projects.has(S.doneProj)) ? S.doneProj : '', inP = pf ? (pf === 'inbox' ? new Set(['inbox']) : subProjs(pf)) : null;
@@ -589,7 +612,8 @@ function toggle(id) {
   if (t.recur) {
     const nd = nextDue(t.recur, isDate(t.due) ? t.due : today());
     for (const k of descOf(id)) if (k.done) put('tasks', { ...k, done: false, doneAt: null });
-    put('tasks', { ...t, due: nd, lastDone: Date.now() }); toast('Erledigt. Nächstes Mal: ' + dueLabel(nd), undoOf(before)); return;
+    const rc = t.recur.after && (t.recur.u === 'm' || t.recur.u === 'y') ? { ...t.recur, day: pd(nd).getDate() } : t.recur;
+    put('tasks', { ...t, due: nd, recur: rc, lastDone: Date.now() }); toast('Erledigt. Nächstes Mal: ' + dueLabel(nd), undoOf(before)); return;
   }
   const li = document.querySelector(`#list [data-id="${CSS.escape(id)}"]`); if (li && !reduce) li.classList.add('closing');
   const now = Date.now();
@@ -602,7 +626,7 @@ function toggle(id) {
 }
 function delTask(id) { const t = S.tasks.get(id); if (!t) return; const list = [t, ...descOf(id)].map(copy); for (const o of list) remove('tasks', o.id); toast('Aufgabe gelöscht', undoOf(list)); gcFiles(list.flatMap(o => notesOf(o).map(n => n.file).filter(Boolean))); }
 function resched() { const t0 = today(), late = opn().filter(t => isDate(t.due) && t.due < t0); if (!late.length) return; const before = late.map(copy); for (const t of late) put('tasks', { ...t, due: t0 }); toast(late.length + (late.length === 1 ? ' Aufgabe' : ' Aufgaben') + ' auf heute verschoben', undoOf(before)); }
-const newTask = f => ({ id: uid(), title: '', desc: '', project: 'inbox', section: null, prio: 4, due: null, time: null, recur: null, labels: [], done: false, doneAt: null, parent: null, order: Date.now(), created: Date.now(), ...f });
+const newTask = f => ({ id: uid(), title: '', desc: '', project: 'inbox', section: null, prio: 4, due: null, time: null, recur: null, labels: [], done: false, doneAt: null, parent: null, order: Date.now(), created: Date.now(), ...f, deadline: isDate(f?.deadline) ? f.deadline : null });
 function createProject(name, color, x) { const p = { id: 'p' + uid(), name: String(name).trim().slice(0, 60) || 'Projekt', color: okColor(color || PAL[S.projects.size % PAL.length][0]), order: Date.now(), parent: null, sections: [], ...(x || {}) }; put('projects', p); return p; }
 
 $('#list').addEventListener('click', e => {
@@ -623,6 +647,7 @@ $('#list').addEventListener('click', e => {
   if (act === 'addsec') { openSec(S.view.id, null); return; }
   if (act === 'bk') { $('#bkBtn').click(); return; }
   if (act === 'td') { tdOpen(); return; }
+  if (act === 'shr') { openShare(); return; }
   if (act === 'inst') { $('#instBtn').click(); return; }
   if (act === 'out') { $('#outBtn').click(); return; }
   if (act === 'sfold') { LS.set('fold.s.' + a.dataset.sid, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
@@ -658,7 +683,7 @@ const viewDef = () => { if (QUICK) return {}; const v = S.view; return v.k === '
 function openQA(def) {
   if (!S.uid) return;
   qaDef = { ...viewDef(), ...(def || {}) }; touched = {};
-  const h = $('#qaHint'); h.className = 'hint'; h.textContent = 'Erkennt heute, morgen, Montag, 24.12., 15 Uhr, jeden Tag, p1, #Projekt und @Label.';
+  const h = $('#qaHint'); h.className = 'hint'; h.textContent = 'Erkennt heute, morgen, Montag, 24.12., 15 Uhr, jeden Tag, p1, #Projekt, @Label und {Freitag} als Frist.';
   fillQA(); if (!qa.open) qa.showModal(); qaT.focus();
 }
 function fillQA() {
@@ -687,12 +712,12 @@ $('#qaf').addEventListener('submit', e => {
   let project = $('#qaProj').value || 'inbox';
   if (project.startsWith('new:')) { const nm = project.slice(4), ex = projList().find(x => String(x.name).toLowerCase() === nm.toLowerCase()); project = ex ? ex.id : createProject(nm).id; }
   let due = $('#qaDue').value || null; const time = $('#qaTime').value || null; const recur = keyRec($('#qaRec').value, due);
-  if (recur && p.recur && recKey(p.recur) === recKey(recur) && p.recur.day) recur.day = p.recur.day;
+  if (recur && p.recur && recKey(p.recur) === recKey(recur)) { if (p.recur.day) recur.day = p.recur.day; if (p.recur.after) recur.after = true; }
   if (time && !due) due = today();
   if (recur && !due) { due = recStart(recur); if (recur.u === 'm' || recur.u === 'y') recur.day = pd(due).getDate(); }
   const labels = [...new Set([...(qaDef.labels || []), ...p.labels])];
   const section = qaDef.section && project === qaDef.project ? qaDef.section : null;
-  put('tasks', newTask({ title, desc: qaD.value.trim().slice(0, 5000), project, section, prio: +$('#qaPrio').value || 4, due, time, recur, labels }));
+  put('tasks', newTask({ title, desc: qaD.value.trim().slice(0, 5000), project, section, prio: +$('#qaPrio').value || 4, due, time, recur, labels, deadline: p.deadline }));
   qaT.value = ''; qaD.value = ''; touched = {}; fillQA(); qaT.focus();
   const h = $('#qaHint'); h.className = 'hint okmsg'; h.textContent = 'Hinzugefügt: „' + title + '“ in ' + P(project).name + (due ? ', ' + dueLabel(due) : '');
   if (QUICK) nativeMsg('added');
@@ -712,6 +737,10 @@ function fillDetail(force) {
   if (free($('#dSec'))) $('#dSec').innerHTML = '<option value="">Kein Abschnitt</option>' + ss.map(x => `<option value="${esc(x.id)}"${x.id === t.section ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   set($('#dDue'), isDate(t.due) ? t.due : ''); set($('#dTime'), t.time || '');
   if (free($('#dRec'))) $('#dRec').innerHTML = recOpts(recKey(t.recur), t.due);
+  $('#dAftL').hidden = !t.recur || t.recur.u === 'mw'; $('#dAft').checked = !!t.recur?.after;
+  set($('#dDl'), isDate(t.deadline) ? t.deadline : ''); $('#dDlX').hidden = !isDate(t.deadline);
+  $('#dPreL').hidden = !isDate(t.due) || !!t.done;
+  if (free($('#dPre'))) { const pp = okPre(P(t.project).pre) ? P(t.project).pre : 0, own = okPre(t.pre) ? t.pre : null; $('#dPre').innerHTML = `<option value=""${own == null ? ' selected' : ''}>Wie im Projekt (${esc(preTxt(pp))})</option>` + PRES.concat(own != null && !PRES.some(x => x[0] === own) ? [[own, preTxt(own)]] : []).map(([n, l]) => `<option value="${n}"${n === own ? ' selected' : ''}>${esc(l)}</option>`).join(''); }
   set($('#dPrio'), String(prioOf(t)));
   $('#dChk').className = 'chk p' + prioOf(t) + (t.done ? ' on' : ''); $('#dChk').setAttribute('aria-label', t.done ? 'Wieder öffnen' : 'Erledigen');
   dd.classList.toggle('isdone', !!t.done);
@@ -733,8 +762,12 @@ $('#dProj').addEventListener('change', e => { const t = cur(); if (!t) return; c
 $('#dSec').addEventListener('change', e => { const t = cur(); if (!t) return; const sc = e.target.value || null; upd({ section: sc }); for (const k of descOf(t.id)) put('tasks', { ...k, section: sc }); });
 $('#dDue').addEventListener('change', e => { const v = e.target.value || null, t = cur(); upd({ due: v, time: v ? t.time : null }); });
 $('#dTime').addEventListener('change', e => { const t = cur(), v = e.target.value || null; upd({ time: v, due: v && !isDate(t.due) ? today() : t.due }); });
-$('#dRec').addEventListener('change', e => { const t = cur(); let due = isDate(t.due) ? t.due : null; const r = keyRec(e.target.value, due); if (r && !due) { due = recStart(r); if (r.u === 'm' || r.u === 'y') r.day = pd(due).getDate(); } upd({ recur: r, due }); });
+$('#dRec').addEventListener('change', e => { const t = cur(); let due = isDate(t.due) ? t.due : null; const r = keepAfter(keyRec(e.target.value, due), t.recur); if (r && !due) { due = recStart(r); if (r.u === 'm' || r.u === 'y') r.day = pd(due).getDate(); } upd({ recur: r, due }); });
 $('#dPrio').addEventListener('change', e => upd({ prio: +e.target.value }));
+$('#dAft').addEventListener('change', e => { const t = cur(); if (!t?.recur) return; const r = { ...t.recur }; if (e.target.checked) r.after = true; else { delete r.after; if ((r.u === 'm' || r.u === 'y') && isDate(t.due)) r.day = pd(t.due).getDate(); } upd({ recur: r }); });
+$('#dDl').addEventListener('change', e => upd({ deadline: e.target.value || null }));
+$('#dDlX').onclick = () => upd({ deadline: null });
+$('#dPre').addEventListener('change', e => { const t = cur(); if (!t) return; const v = e.target.value, o = { ...t }; if (v === '') delete o.pre; else o.pre = +v; put('tasks', o); });
 dd.querySelector('.qds').addEventListener('click', e => { const b = e.target.closest('[data-qd]'); if (!b) return; const q = b.dataset.qd, t = cur(); const due = q === 'x' ? null : q === 'nw' ? nextWd(1, false) : addD(today(), +q); upd({ due, time: due ? t.time : null, recur: due ? t.recur : null }); });
 $('#dLab').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const l = e.target.value.replace(/^@/, '').trim().slice(0, 40), t = cur(); if (l && t && !labelsOf(t).includes(l)) upd({ labels: [...labelsOf(t), l] }); e.target.value = ''; });
 $('#dLabs').addEventListener('click', e => { const b = e.target.closest('[data-lab]'); if (!b) return; const t = cur(); upd({ labels: labelsOf(t).filter(l => l !== b.dataset.lab) }); });
@@ -743,7 +776,7 @@ $('#dSubs').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target
 $('#dCrumb').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openDetail(b.dataset.open); });
 $('#dSubF').addEventListener('submit', e => {
   e.preventDefault(); const t = cur(), inp = $('#dSubIn'); if (!t || !inp.value.trim()) return; const p = parse(inp.value);
-  put('tasks', newTask({ title: p.title.slice(0, 500), project: t.project || 'inbox', section: t.section || null, parent: t.id, prio: p.prio || 4, due: p.due, time: p.time, recur: p.recur, labels: p.labels }));
+  put('tasks', newTask({ title: p.title.slice(0, 500), project: t.project || 'inbox', section: t.section || null, parent: t.id, prio: p.prio || 4, due: p.due, time: p.time, recur: p.recur, labels: p.labels, deadline: p.deadline }));
   inp.value = ''; inp.focus();
 });
 $('#dChk').onclick = () => { const t = cur(); if (t) toggle(t.id); };
@@ -860,6 +893,7 @@ function openProj(id) {
   const no = pEdit ? subProjs(pEdit.id) : new Set(), cp = pEdit ? parOf(pEdit) : null;
   $('#pPar').innerHTML = '<option value="">Keins</option>' + projTree().filter(([p]) => !no.has(p.id)).map(([p, d]) => `<option value="${esc(p.id)}"${p.id === cp ? ' selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}</option>`).join('');
   $('#pSecs').value = secsOf(pEdit).map(x => x.name).join('\n');
+  const pp = pEdit && okPre(pEdit.pre) ? pEdit.pre : 0; $('#pPre').innerHTML = PRES.concat(PRES.some(x => x[0] === pp) ? [] : [[pp, preTxt(pp)]]).map(([n, l]) => `<option value="${n}"${n === pp ? ' selected' : ''}>${esc(l)}</option>`).join('');
   swatches(pEdit ? okColor(pEdit.color).toLowerCase() : PAL[S.projects.size % PAL.length][0]);
   $('#pDel').hidden = !pEdit; document.body.classList.remove('nav'); pdlg.showModal(); $('#pName').focus();
 }
@@ -870,10 +904,12 @@ $('#pf').addEventListener('submit', e => {
   const parent = $('#pPar').value || null, names = [...new Set($('#pSecs').value.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 100);
   const old = secsOf(pEdit), used = new Set(names.filter(n => old.some(x => x.name === n))), spare = old.filter(x => !used.has(x.name)), fresh = names.filter(n => !used.has(n));
   const sections = names.map(n => old.find(x => x.name === n) || { id: fresh.length === spare.length ? spare[fresh.indexOf(n)].id : 's' + uid(), name: n });
+  const pre = +$('#pPre').value || 0;
   if (pEdit) {
-    put('projects', { ...pEdit, name: name.slice(0, 60), color: okColor(color), parent, sections: sections.map(x => ({ id: x.id, name: x.name })) });
+    const np = { ...pEdit, name: name.slice(0, 60), color: okColor(color), parent, sections: sections.map(x => ({ id: x.id, name: x.name })) }; if (pre) np.pre = pre; else delete np.pre;
+    put('projects', np);
     const keep = new Set(sections.map(x => x.id)); for (const t of all()) if (t.project === pEdit.id && t.section && !keep.has(t.section)) put('tasks', { ...t, section: null });
-  } else { const p = createProject(name, color, { parent, sections }); go({ k: 'proj', id: p.id }); }
+  } else { const p = createProject(name, color, { parent, sections, ...(pre ? { pre } : {}) }); go({ k: 'proj', id: p.id }); }
   toolsKey = ''; pdlg.close(); renderMain();
 });
 $('#pDel').onclick = async () => {
@@ -946,12 +982,12 @@ $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(a
 $('#bkFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#bkIn').value = await f.text(); };
 function normT(o) {
   if (!o || typeof o.title !== 'string' || !o.title.trim()) return null;
-  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, deadline: isDate(o.deadline) ? o.deadline : null, notes: normNotes(o.notes) };
+  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, deadline: isDate(o.deadline) ? o.deadline : null, ...(okPre(o.pre) ? { pre: o.pre } : {}), notes: normNotes(o.notes) };
 }
 function normP(o) {
   if (!o || typeof o.name !== 'string' || !o.name.trim() || !okId(o.id)) return null;
   const sections = Array.isArray(o.sections) ? o.sections.filter(x => x && okId(x.id) && typeof x.name === 'string' && x.name.trim()).slice(0, 100).map(x => ({ id: x.id, name: x.name.trim().slice(0, 60) })) : [];
-  return { id: o.id, name: o.name.trim().slice(0, 60), color: okColor(o.color), order: typeof o.order === 'number' ? o.order : Date.now(), parent: okId(o.parent) && o.parent !== o.id ? o.parent : null, sections, ...(o.archived ? { archived: true } : {}), ...(typeof o.desc === 'string' && o.desc.trim() ? { desc: o.desc.slice(0, 5000) } : {}) };
+  return { id: o.id, name: o.name.trim().slice(0, 60), color: okColor(o.color), order: typeof o.order === 'number' ? o.order : Date.now(), parent: okId(o.parent) && o.parent !== o.id ? o.parent : null, sections, ...(o.archived ? { archived: true } : {}), ...(okPre(o.pre) && o.pre ? { pre: o.pre } : {}), ...(typeof o.desc === 'string' && o.desc.trim() ? { desc: o.desc.slice(0, 5000) } : {}) };
 }
 $('#bkGo').onclick = async () => {
   const m = $('#bkMsg'); let d; try { d = JSON.parse($('#bkIn').value); } catch { m.textContent = 'Das ist kein gültiges JSON.'; return; }
@@ -1510,7 +1546,8 @@ function dsFill() {
   if (d) $('#dsCal').querySelector(`[data-ds="${d}"]`)?.classList.add('sel');
   $('#dsIn').placeholder = d ? longD(d) + (DS.time ? ', ' + DS.time : '') : 'Datum eingeben, z. B. „Fr 9 Uhr“';
   $('#dsTimeV').textContent = DS.time || 'Keine'; $('#dsTime').value = DS.time || ''; $('#dsTimeX').hidden = !DS.time;
-  $('#dsRec').innerHTML = recOpts(recKey(r), d); $('#dsRecV').textContent = r ? recText(r, d) : 'Keine';
+  $('#dsRec').innerHTML = recOpts(recKey(r), d); $('#dsRecV').textContent = r ? recBase(r, d) : 'Keine';
+  $('#dsAftL').hidden = !r || r.u === 'mw'; $('#dsAft').checked = !!r?.after;
   const t = S.tasks.get(DS.id), ch = !!t && ((t.due || null) !== (d || null) || (t.time || null) !== (DS.time || null) || JSON.stringify(t.recur || null) !== JSON.stringify(r || null));
   $('#dsOk').classList.toggle('on', ch); $('#dsOk').disabled = !ch;
   dsInfo(d || today());
@@ -1566,7 +1603,8 @@ $('#dsCal').addEventListener('pointerleave', () => DS && dsInfo(DS.due || today(
 $('#dsTime').addEventListener('click', e => { try { e.target.showPicker(); } catch {} });
 $('#dsTime').addEventListener('change', e => { DS.time = e.target.value || null; if (DS.time && !DS.due) DS.due = today(); dsFill(); });
 $('#dsTimeX').onclick = () => { DS.time = null; dsFill(); };
-$('#dsRec').addEventListener('change', e => { DS.recur = keyRec(e.target.value, DS.due); if (DS.recur && !DS.due) DS.due = recStart(DS.recur); dsFill(); });
+$('#dsAft').addEventListener('change', e => { if (!DS.recur) return; const r = { ...DS.recur }; if (e.target.checked) r.after = true; else delete r.after; DS.recur = r; dsFill(); });
+$('#dsRec').addEventListener('change', e => { DS.recur = keepAfter(keyRec(e.target.value, DS.due), DS.recur); if (DS.recur && !DS.due) DS.due = recStart(DS.recur); dsFill(); });
 $('#dsOk').onclick = () => { const r = dsParse(); if (r) dsSave(r.due, r.time, r.recur || DS.recur); else dsSave(DS.due, DS.time, DS.recur); };
 $('#dsClose').onclick = dsHide;
 ds.addEventListener('cancel', e => { e.preventDefault(); dsHide(); });
@@ -1584,6 +1622,210 @@ const dsDragEnd = e => {
 };
 $('#dsDrag').addEventListener('pointerup', dsDragEnd);
 $('#dsDrag').addEventListener('pointercancel', dsDragEnd);
+
+/* ---------- Mehrere Zeilen einfügen ---------- */
+// Eine eingefügte Liste wird zu einzelnen Aufgaben. Einrückung macht Unteraufgaben.
+const BULLET = /^(?:[-*•–·]|\d{1,3}[.)]|\[[ xX]?\])\s+/;
+function splitLines(text) {
+  const out = [];
+  for (const raw of String(text || '').replace(/\r\n?/g, '\n').split('\n')) {
+    if (!raw.trim()) continue;
+    const ind = raw.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length;
+    let tx = raw.trim(); for (let i = 0; i < 2 && BULLET.test(tx); i++) tx = tx.replace(BULLET, '').trim();
+    if (tx) out.push({ ind, tx });
+  }
+  return out;
+}
+// Viele Änderungen auf einmal: in Paketen schreiben, damit keine dazwischen verloren geht
+function batchTasks(sets, dels) {
+  if (!fs || !S.uid) return;
+  const ops = [...sets.map(o => ['s', o]), ...dels.map(id => ['d', id])];
+  (async () => { for (let i = 0; i < ops.length; i += 450) { const bt = fb.writeBatch(fs); for (const [k, x] of ops.slice(i, i + 450)) k === 's' ? bt.set(fb.doc(fs, 'users', S.uid, 'tasks', x.id), strip(x)) : bt.delete(fb.doc(fs, 'users', S.uid, 'tasks', x)); await bt.commit(); } })().catch(fail);
+}
+const settle = id => { const k = 'tasks/' + id; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); };
+function putMany(list) { const m = mapOf('tasks'); for (const o of list) { m.set(o.id, o); settle(o.id); } bump(); batchTasks(list, []); render(); }
+function dropMany(ids) { const m = mapOf('tasks'); for (const id of ids) { m.delete(id); settle(id); } bump(); batchTasks([], ids); render(); }
+async function addLines(lines, base) {
+  if (lines.length > 200) lines = lines.slice(0, 200);
+  if (!await ask(lines.length + ' Aufgaben anlegen?' + (lines.length === 200 ? ' (Mehr als 200 Zeilen gehen nicht auf einmal.)' : ''), 'Anlegen')) return null;
+  const made = [], stack = [], newP = new Map(), now = Date.now();
+  lines.forEach((l, i) => {
+    while (stack.length && stack[stack.length - 1].ind >= l.ind) stack.pop();
+    const par = stack.length ? stack[stack.length - 1].t : null, p = parse(l.tx);
+    let project = par ? par.project : base.project || 'inbox';
+    if (!par && !base.parent) {
+      if (p.proj) project = p.proj;
+      else if (p.projNew) { const k = p.projNew.toLowerCase(); let id = newP.get(k) || projList().find(x => String(x.name).toLowerCase() === k)?.id; if (!id) { id = createProject(p.projNew).id; newP.set(k, id); } project = id; }
+    }
+    const section = par ? par.section || null : project === base.project ? base.section || null : null;
+    let due = p.due || (par ? null : base.due || null); const time = p.time || null, recur = p.recur || null;
+    if (time && !due) due = today();
+    const t = newTask({ title: p.title.slice(0, 500), project, section, parent: par ? par.id : base.parent || null, prio: p.prio || 4, due, time, recur, labels: [...new Set([...(base.labels || []), ...p.labels])].slice(0, 20), deadline: p.deadline, order: now + i });
+    made.push(t); stack.push({ ind: l.ind, t });
+  });
+  putMany(made);
+  toast(made.length + ' Aufgaben angelegt', { label: 'Rückgängig', fn: () => dropMany(made.map(t => t.id)) });
+  return made;
+}
+function pasteLines(el, base, after) {
+  el.addEventListener('paste', async e => {
+    const tx = e.clipboardData?.getData('text/plain') || '', ls = splitLines(tx);
+    if (ls.length < 2) return;
+    e.preventDefault();
+    const s0 = el.selectionStart, s1 = el.selectionEnd, r = await addLines(ls, base());
+    if (r) { el.value = ''; after?.(r); }
+    else { el.focus(); el.setRangeText(ls.map(x => x.tx).join(' '), s0 ?? el.value.length, s1 ?? el.value.length, 'end'); el.dispatchEvent(new Event('input')); }
+    el.focus();
+  });
+}
+pasteLines(qaT, () => { const pv = $('#qaProj').value || 'inbox', project = pv.startsWith('new:') ? qaDef.project || 'inbox' : pv; return { project, section: qaDef.section && project === qaDef.project ? qaDef.section : null, due: $('#qaDue').value || null, labels: qaDef.labels || [] }; },
+  r => { qaD.value = ''; touched = {}; fillQA(); const h = $('#qaHint'); h.className = 'hint okmsg'; h.textContent = r.length + ' Aufgaben hinzugefügt.'; if (QUICK) nativeMsg('added'); });
+pasteLines($('#dSubIn'), () => { const t = cur(); return t ? { project: t.project || 'inbox', section: t.section || null, parent: t.id } : { project: 'inbox' }; });
+
+/* ---------- Aus anderen Apps (Kurzbefehl, Teilen) ---------- */
+// ?add=Text öffnet die Schnelleingabe schon ausgefüllt. Android teilt über title, text und url.
+const addUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '?add=';
+let SHARE = (() => {
+  if (QUICK) return null;
+  const q = new URLSearchParams(location.search), add = q.get('add'), u = (q.get('url') || '').trim();
+  if (add == null && !q.has('title') && !q.has('text') && !u) return null;
+  try { history.replaceState(null, '', location.pathname + location.hash); } catch {}
+  const parts = (add != null ? [add] : [q.get('title'), q.get('text'), u]).map(x => String(x || '').trim()).filter(Boolean);
+  if (add == null && u && parts.length > 1 && parts.slice(0, -1).some(x => x.includes(u))) parts.pop();
+  const lines = parts.join('\n').split(/\n/).map(x => x.trim()).filter(Boolean);
+  return lines.length ? { title: lines[0].slice(0, 500), desc: lines.slice(1).join('\n').slice(0, 5000) } : null;
+})();
+function shareOpen() {
+  const x = SHARE; if (!x || !S.uid) return; SHARE = null;
+  openQA({ due: null }); qaT.value = x.title; qaD.value = x.desc; fillQA();
+  const h = $('#qaHint'); h.className = 'hint'; h.textContent = 'Aus einer anderen App übernommen. Prüfen und hinzufügen.';
+  qaT.focus(); try { qaT.setSelectionRange(qaT.value.length, qaT.value.length); } catch {}
+}
+const shr = $('#shr');
+function openShare() {
+  $('#shrUrl').textContent = addUrl(); $('#shrTest').href = addUrl() + encodeURIComponent('Ausprobiert: Aufgabe per Link');
+  document.body.classList.remove('nav'); shr.showModal();
+}
+$('#shrBtn').onclick = openShare;
+$('#shrClose').onclick = () => shr.close();
+shr.addEventListener('click', e => { if (e.target === shr) shr.close(); });
+$('#shrCopy').onclick = async () => { try { await navigator.clipboard.writeText(addUrl()); toast('Adresse kopiert'); } catch { const r = document.createRange(); r.selectNodeContents($('#shrUrl')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Adresse markiert. Jetzt kopieren.'); } };
+
+/* ---------- Ziehen zum Sortieren ---------- */
+// Maus: einfach ziehen. Finger: kurz gedrückt halten, dann ziehen. Nach rechts ziehen macht eine Unteraufgabe.
+let dg = null, dgP = null, dgAt = 0, dgHint = false;
+const sortManual = () => LS.get('sort.' + sortKey(), 'manual') === 'manual';
+const dragView = () => S.view.k === 'inbox' || (S.view.k === 'proj' && S.projects.has(S.view.id));
+const tdepth = t => { let d = 0, x = t; while (x && x.parent && d < 9) { x = S.tasks.get(x.parent); if (!x) break; d++; } return d; };
+const liOf = id => listEl.querySelector(`li.task[data-id="${CSS.escape(id)}"]`);
+const DGSTEP = 40;
+function dgStart(li, x, y) {
+  const t = S.tasks.get(li.dataset.id); if (!t || t.done) return;
+  const r = li.getBoundingClientRect(), ghost = li.cloneNode(true);
+  ghost.classList.add('dghost'); ghost.removeAttribute('data-id'); ghost.removeAttribute('style');
+  ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px`;
+  const line = document.createElement('div'); line.className = 'dline'; line.hidden = true;
+  document.body.append(ghost, line);
+  dg = { id: t.id, sub: new Set([t.id, ...descOf(t.id).map(k => k.id)]), d0: tdepth(t), ghost, line, sx: x, sy: y, x, y, drop: null, raf: 0 };
+  document.body.classList.add('dragging'); try { getSelection().removeAllRanges(); } catch {}
+  try { navigator.vibrate?.(10); } catch {}
+  dgMark(); dgMove(x, y); dg.raf = requestAnimationFrame(dgLoop);
+}
+const dgMark = () => { for (const id of dg.sub) liOf(id)?.classList.add('dgsrc'); };
+function dgSlots() {
+  const out = [];
+  for (const ul of listEl.querySelectorAll('section.grp > ul')) {
+    const sec = ul.parentElement.dataset.sec, ur = ul.getBoundingClientRect(); let prev = null;
+    for (const li of ul.children) {
+      if (!li.matches('li.task[data-id]') || dg.sub.has(li.dataset.id)) continue;
+      out.push({ ul, sec, y: li.getBoundingClientRect().top, prev, next: li, left: ur.left, width: ur.width }); prev = li;
+    }
+    out.push({ ul, sec, y: prev ? prev.getBoundingClientRect().bottom : ur.top, prev, next: null, left: ur.left, width: ur.width });
+  }
+  return out;
+}
+function dgPlan(slot) {
+  const pT = slot.prev && S.tasks.get(slot.prev.dataset.id), nT = slot.next && S.tasks.get(slot.next.dataset.id);
+  const min = nT ? tdepth(nT) : 0, max = pT ? Math.min(8, tdepth(pT) + 1) : 0;
+  const want = dg.d0 + Math.trunc((dg.x - dg.sx) / DGSTEP), D = Math.max(min, Math.min(max, want));
+  let parent = null, before = null, afterId = null;
+  if (nT && D === min) { parent = nT.parent || null; before = nT.id; }
+  else if (pT && D === tdepth(pT) + 1) parent = pT.id;
+  else if (pT) { let a = pT; while (a && tdepth(a) > D) a = S.tasks.get(a.parent); parent = a ? a.parent || null : null; afterId = a ? a.id : null; }
+  return { D, parent, before, afterId, sec: slot.sec };
+}
+function dgMove(x, y) {
+  dg.x = x; dg.y = y; dg.ghost.style.transform = `translate(${x - dg.sx}px,${y - dg.sy}px)`;
+  if (!liOf(dg.id)?.classList.contains('dgsrc')) dgMark();
+  let best = null, bd = Infinity; for (const s of dgSlots()) { const d = Math.abs(s.y - y); if (d < bd) { bd = d; best = s; } }
+  if (!best) { dg.drop = null; dg.line.hidden = true; return; }
+  const plan = dgPlan(best), ind = (matchMedia('(max-width: 700px)').matches ? 22 : 32) * plan.D;
+  dg.drop = plan; dg.line.hidden = false;
+  dg.line.style.cssText = `top:${Math.round(best.y) - 1}px;left:${Math.round(best.left + ind)}px;width:${Math.max(40, Math.round(best.width - ind))}px`;
+}
+function dgLoop() {
+  if (!dg) return;
+  const sc = $('#scroller'), r = sc.getBoundingClientRect(), z = 64; let v = 0;
+  if (dg.y < r.top + z) v = -Math.ceil((r.top + z - dg.y) / z * 14); else if (dg.y > r.bottom - z) v = Math.ceil((dg.y - (r.bottom - z)) / z * 14);
+  if (v) { const b = sc.scrollTop; sc.scrollTop += v; if (sc.scrollTop !== b) dgMove(dg.x, dg.y); }
+  dg.raf = requestAnimationFrame(dgLoop);
+}
+function dgEnd(ok) {
+  const g = dg; dg = null; if (!g) return; cancelAnimationFrame(g.raf); g.ghost.remove(); g.line.remove();
+  document.body.classList.remove('dragging'); dgAt = Date.now();
+  for (const li of listEl.querySelectorAll('.dgsrc')) li.classList.remove('dgsrc');
+  if (ok && g.drop) dgApply(g.id, g.drop);
+}
+function dgApply(id, pl) {
+  const t = S.tasks.get(id); if (!t || t.done) return;
+  const v = S.view, pid = v.k === 'proj' ? v.id : null, sids = new Set(secsOf(S.projects.get(pid)).map(x => x.id));
+  const par = pl.parent && S.tasks.get(pl.parent); if (pl.parent && (!par || descOf(id).some(k => k.id === pl.parent) || pl.parent === id)) return;
+  const section = par ? par.section || null : (pl.sec && sids.has(pl.sec) ? pl.sec : null);
+  const sib = opn().filter(x => x.id !== id && (par ? x.parent === par.id : !x.parent && (pid ? x.project === pid && (section ? x.section === section : !sids.has(x.section)) : isInbox(x)))).sort(ord);
+  let i = pl.before ? sib.findIndex(x => x.id === pl.before) : pl.afterId ? sib.findIndex(x => x.id === pl.afterId) + 1 : sib.length;
+  if (i < 0) i = sib.length;
+  const a = sib[i - 1], b = sib[i], out = [];
+  let order = a && b ? (a.order + b.order) / 2 : b ? (b.order || 0) - 1000 : a ? (a.order || 0) + 1000 : Date.now();
+  if (a && b && !((b.order || 0) - (a.order || 0) > 1e-6)) {
+    // Gleiche Reihenfolge-Werte: Geschwister neu durchnummerieren
+    const base = sib[0].order || Date.now(); sib.splice(i, 0, null);
+    sib.forEach((x, k) => { const o = base + k * 1000; if (x) { if (x.order !== o) out.push({ ...x, order: o }); } else order = o; });
+  }
+  const nt = { ...t, parent: par ? par.id : null, section, order };
+  if (nt.parent === (t.parent || null) && nt.section === (t.section || null) && nt.order === t.order && !out.length) return;
+  out.push(nt);
+  if (section !== (t.section || null)) for (const k of descOf(id)) out.push({ ...k, section });
+  if (par && LS.get('fold.' + par.id, false)) LS.set('fold.' + par.id, false);
+  putMany(out);
+}
+listEl.addEventListener('pointerdown', e => {
+  if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],button,input,select,textarea')) return;
+  if (!dragView() || li.classList.contains('dgsrc')) return;
+  dgP = { li, x: e.clientX, y: e.clientY, pid: e.pointerId, mouse: e.pointerType === 'mouse', timer: 0 };
+  if (!dgP.mouse) dgP.timer = setTimeout(() => {
+    const p = dgP; dgP = null; if (!p || (sw && sw.on) || !p.li.isConnected) return;
+    if (!sortManual()) { if (!dgHint) { dgHint = true; toast('Zum Verschieben stell oben die Sortierung auf „Manuell“.'); } return; }
+    sw = null; dgStart(p.li, p.x, p.y);
+  }, 420);
+});
+document.addEventListener('pointermove', e => {
+  if (dg) { if (e.isPrimary) { e.preventDefault(); dgMove(e.clientX, e.clientY); } return; }
+  if (!dgP || e.pointerId !== dgP.pid) return;
+  const d = Math.hypot(e.clientX - dgP.x, e.clientY - dgP.y);
+  if (!dgP.mouse) { if (d > 8) { clearTimeout(dgP.timer); dgP = null; } return; }
+  if (d < 6) return;
+  const p = dgP; dgP = null;
+  if (!sortManual()) { if (!dgHint && Math.abs(e.clientY - p.y) > 6) { dgHint = true; toast('Zum Verschieben stell oben die Sortierung auf „Manuell“.'); } return; }
+  dgStart(p.li, p.x, p.y); dgMove(e.clientX, e.clientY);
+});
+const dgUp = e => { if (dgP && e.pointerId === dgP.pid) { clearTimeout(dgP.timer); dgP = null; } if (dg) dgEnd(e.type === 'pointerup'); };
+document.addEventListener('pointerup', dgUp);
+document.addEventListener('pointercancel', dgUp);
+document.addEventListener('touchmove', e => { if (dg) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (dg || (dgP && !dgP.mouse)) e.preventDefault(); });
+addEventListener('keydown', e => { if (dg && e.key === 'Escape') { e.preventDefault(); dgEnd(false); } }, true);
+listEl.addEventListener('click', e => { if (Date.now() - dgAt < 400) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
 /* ---------- Installation ---------- */
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -1618,7 +1860,7 @@ else {
   try { fs = fb.initializeFirestore(app, { localCache: fb.persistentLocalCache({ tabManager: fb.persistentMultipleTabManager() }) }); }
   catch { fs = fb.initializeFirestore(app, {}); }
   fb.onAuthStateChanged(auth, u => {
-    if (u) { if (S.uid !== u.uid) { disconnect(); connect(u); } showLogin('none'); if (QUICK) openQA({}); }
+    if (u) { if (S.uid !== u.uid) { disconnect(); connect(u); } showLogin('none'); if (QUICK) openQA({}); else if (SHARE) shareOpen(); }
     else { disconnect(); render(); showLogin('form'); }
   });
 }
