@@ -310,6 +310,7 @@ function disconnect() {
   PUSH.doc = {}; REM.list = []; if (NATIVE && !QUICK && REM.nkey !== '[]') { REM.nkey = '[]'; try { window.webkit?.messageHandlers?.rem?.postMessage([]); } catch {} }
   S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); bump();
   if ($('#dd').open) $('#dd').close();
+  if (ms.open) ms.close();
 }
 
 /* ---------- Login ---------- */
@@ -588,7 +589,7 @@ function renderTabs() {
   $('#tabs').innerHTML = tabs.map(([k, l, ic]) => `<button type="button" data-tab="${k}"${k === on ? ' class="on" aria-current="page"' : ''}>${ic}<span>${l}</span></button>`).join('');
 }
 function renderLists() { renderSide(); renderMain(); renderTabs(); }
-function render() { renderLists(); if (S.open) fillDetail(false); if (qa.open) fillQA(); status(); remSoon(); }
+function render() { renderLists(); if (S.open) (ms.open ? msFill(false) : fillDetail(false)); if (qa.open) fillQA(); status(); remSoon(); }
 
 /* ---------- Navigation ---------- */
 const hashOf = v => v.k === 'proj' ? 'p-' + v.id : ['inbox', 'today', 'upcoming', 'done', 'browse'].includes(v.k) ? v.k : '';
@@ -730,7 +731,7 @@ $('#qaf').addEventListener('submit', e => {
 
 /* ---------- Details ---------- */
 const dd = $('#dd'), dTitle = $('#dTitle'), dDesc = $('#dDesc');
-function openDetail(id) { if (!S.tasks.has(id)) return; addRecentV('task:' + id); if (S.view.k === 'search' && S.view.q) addRecentQ(S.view.q); if (S.open && S.open !== id) flush('tasks/' + S.open); S.open = id; fillDetail(true); if (!dd.open) dd.showModal(); dd.querySelector('.dm').scrollTop = 0; }
+function openDetail(id) { if (!S.tasks.has(id)) return; addRecentV('task:' + id); if (S.view.k === 'search' && S.view.q) addRecentQ(S.view.q); if (S.open && S.open !== id) flush('tasks/' + S.open); S.open = id; if (sheetMode() || ms.open) { msOpen(); return; } fillDetail(true); if (!dd.open) dd.showModal(); dd.querySelector('.dm').scrollTop = 0; }
 const cur = () => S.tasks.get(S.open);
 function fillDetail(force) {
   const t = cur(); if (!t) { if (dd.open) dd.close(); return; }
@@ -745,7 +746,7 @@ function fillDetail(force) {
   $('#dAftL').hidden = !t.recur || t.recur.u === 'mw'; $('#dAft').checked = !!t.recur?.after;
   set($('#dDl'), isDate(t.deadline) ? t.deadline : ''); $('#dDlX').hidden = !isDate(t.deadline);
   $('#dPreL').hidden = !isDate(t.due) || !!t.done;
-  if (free($('#dPre'))) { const pp = okPre(P(t.project).pre) ? P(t.project).pre : 0, own = okPre(t.pre) ? t.pre : null; $('#dPre').innerHTML = `<option value=""${own == null ? ' selected' : ''}>Wie im Projekt (${esc(preTxt(pp))})</option>` + PRES.concat(own != null && !PRES.some(x => x[0] === own) ? [[own, preTxt(own)]] : []).map(([n, l]) => `<option value="${n}"${n === own ? ' selected' : ''}>${esc(l)}</option>`).join(''); }
+  if (free($('#dPre'))) $('#dPre').innerHTML = preOpts(t);
   set($('#dPrio'), String(prioOf(t)));
   $('#dChk').className = 'chk p' + prioOf(t) + (t.done ? ' on' : ''); $('#dChk').setAttribute('aria-label', t.done ? 'Wieder öffnen' : 'Erledigen');
   dd.classList.toggle('isdone', !!t.done);
@@ -758,6 +759,11 @@ function fillDetail(force) {
   fillNotes(t); fillRems(t);
   $('#dMeta').textContent = [t.created ? 'Erstellt am ' + f(t.created) : '', t.done && t.doneAt ? 'Erledigt am ' + f(t.doneAt) : '', t.recur && t.lastDone ? 'Zuletzt erledigt am ' + f(t.lastDone) : ''].filter(Boolean).join(' · ');
 }
+function preOpts(t) {
+  const pp = okPre(P(t.project).pre) ? P(t.project).pre : 0, own = okPre(t.pre) ? t.pre : null;
+  return `<option value=""${own == null ? ' selected' : ''}>Wie im Projekt (${esc(preTxt(pp))})</option>` + PRES.concat(own != null && !PRES.some(x => x[0] === own) ? [[own, preTxt(own)]] : []).map(([n, l]) => `<option value="${n}"${n === own ? ' selected' : ''}>${esc(l)}</option>`).join('');
+}
+const setPre = v => { const t = cur(); if (!t) return; const o = { ...t }; if (v === '') delete o.pre; else o.pre = +v; put('tasks', o); };
 const upd = (f, later) => { const t = cur(); if (t) put('tasks', { ...t, ...f }, later); };
 dTitle.addEventListener('input', () => { const v = dTitle.value.replace(/\n/g, ' '); if (v.trim()) upd({ title: v.slice(0, 500) }, true); });
 dTitle.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dDesc.focus(); } });
@@ -772,7 +778,7 @@ $('#dPrio').addEventListener('change', e => upd({ prio: +e.target.value }));
 $('#dAft').addEventListener('change', e => { const t = cur(); if (!t?.recur) return; const r = { ...t.recur }; if (e.target.checked) r.after = true; else { delete r.after; if ((r.u === 'm' || r.u === 'y') && isDate(t.due)) r.day = pd(t.due).getDate(); } upd({ recur: r }); });
 $('#dDl').addEventListener('change', e => upd({ deadline: e.target.value || null }));
 $('#dDlX').onclick = () => upd({ deadline: null });
-$('#dPre').addEventListener('change', e => { const t = cur(); if (!t) return; const v = e.target.value, o = { ...t }; if (v === '') delete o.pre; else o.pre = +v; put('tasks', o); });
+$('#dPre').addEventListener('change', e => setPre(e.target.value));
 dd.querySelector('.qds').addEventListener('click', e => { const b = e.target.closest('[data-qd]'); if (!b) return; const q = b.dataset.qd, t = cur(); const due = q === 'x' ? null : q === 'nw' ? nextWd(1, false) : addD(today(), +q); upd({ due, time: due ? t.time : null, recur: due ? t.recur : null }); });
 $('#dLab').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const l = e.target.value.replace(/^@/, '').trim().slice(0, 40), t = cur(); if (l && t && !labelsOf(t).includes(l)) upd({ labels: [...labelsOf(t), l] }); e.target.value = ''; });
 $('#dLabs').addEventListener('click', e => { const b = e.target.closest('[data-lab]'); if (!b) return; const t = cur(); upd({ labels: labelsOf(t).filter(l => l !== b.dataset.lab) }); });
@@ -846,9 +852,9 @@ function gcFiles(files) {
 }
 const fileHtml = f => isImg(f) ? `<button class="nimg" type="button" data-note="file" aria-label="Bild ${esc(f.name)} öffnen"><img alt="${esc(f.name)}" data-fimg></button>` : `<button class="nfile" type="button" data-note="file">${I.file}<span>${esc(f.name)}</span><i>${esc(sizeTxt(f.size))}</i></button>`;
 const noteLi = n => `<li class="note" data-nid="${esc(n.id)}"><div class="nh"><span>${esc(fmtAt(n.at))}</span><button class="del" type="button" data-note="del" aria-label="Kommentar löschen" title="Kommentar löschen">${I.x}</button></div>${n.text ? `<div class="nt">${md(n.text).replace(/\n/g, '<br>')}</div>` : ''}${n.file ? fileHtml(n.file) : ''}</li>`;
-function fillNotes(t) {
-  const ns = notesOf(t), L = $('#dNotes'), key = t.id + ':' + ns.map(n => n.id + (n.text || '').length).join(',');
-  $('#dNotesH').textContent = ns.length ? 'Kommentare · ' + ns.length : 'Kommentare';
+function fillNotes(t, L = $('#dNotes'), H = $('#dNotesH')) {
+  const ns = notesOf(t), key = t.id + ':' + ns.map(n => n.id + (n.text || '').length).join(',');
+  H.textContent = ns.length ? 'Kommentare · ' + ns.length : 'Kommentare';
   if (L.dataset.k === key) return; L.dataset.k = key;
   L.innerHTML = ns.map(noteLi).join('');
   for (const n of ns) if (n.file && isImg(n.file) && (n.file.size || 0) < 8e6) {
@@ -857,22 +863,25 @@ function fillNotes(t) {
   }
 }
 let pendFile = null;
-const showPend = () => { $('#dFileName').innerHTML = pendFile ? `${esc(pendFile.name)} <i>${esc(sizeTxt(pendFile.size))}</i><button type="button" id="dFileX" aria-label="Anhang entfernen">${I.x}</button>` : ''; };
-$('#dFile').onchange = async e => {
+const showPend = () => { for (const el of [$('#dFileName'), $('#msFileName')]) el.innerHTML = pendFile ? `<span>${esc(pendFile.name)}</span> <i>${esc(sizeTxt(pendFile.size))}</i><button type="button" data-fx aria-label="Anhang entfernen">${I.x}</button>` : ''; $('#msNoteGo').hidden = !pendFile && !$('#msNoteIn').value.trim(); };
+const pickFile = inp => async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const s = await shrink(f); if (s.size > MAXFILE) { toast('Die Datei ist zu groß. Höchstens 20 MB.'); return; }
-  pendFile = s; showPend(); $('#dNoteIn').focus();
+  pendFile = s; showPend(); inp.focus();
 };
-$('#dFileName').addEventListener('click', e => { if (e.target.closest('#dFileX')) { pendFile = null; showPend(); } });
-$('#dNoteF').addEventListener('submit', async e => {
-  e.preventDefault(); const t = cur(), inp = $('#dNoteIn'), text = inp.value.trim().slice(0, 15000); if (!t || (!text && !pendFile)) return;
+$('#dFile').onchange = pickFile($('#dNoteIn'));
+for (const el of [$('#dFileName'), $('#msFileName')]) el.addEventListener('click', e => { if (e.target.closest('[data-fx]')) { pendFile = null; showPend(); } });
+async function sendNote(inp, L) {
+  const t = cur(), text = inp.value.trim().slice(0, 15000); if (!t || (!text && !pendFile)) return;
   const n = { id: 'n' + uid(), text, at: Date.now() };
+  inp.value = ''; inp.dispatchEvent(new Event('input'));
   if (pendFile) { const f = pendFile; pendFile = null; showPend(); n.file = storeFile(await f.arrayBuffer(), { name: f.name, type: f.type, task: t.id }); }
-  put('tasks', { ...cur(), notes: [...notesOf(cur()), n] }); inp.value = '';
-  requestAnimationFrame(() => $('#dNotes').lastElementChild?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }));
-});
+  put('tasks', { ...cur(), notes: [...notesOf(cur()), n] });
+  requestAnimationFrame(() => L.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }));
+}
+$('#dNoteF').addEventListener('submit', e => { e.preventDefault(); sendNote($('#dNoteIn'), $('#dNotes')); });
 $('#dNoteIn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#dNoteF').requestSubmit(); } });
-$('#dNotes').addEventListener('click', async e => {
+async function notesClick(e) {
   const a = e.target.closest('[data-note]'), li = e.target.closest('[data-nid]'), t = cur(); if (!a || !li || !t) return;
   const n = notesOf(t).find(x => x.id === li.dataset.nid); if (!n) return;
   if (a.dataset.note === 'del') {
@@ -888,7 +897,8 @@ $('#dNotes').addEventListener('click', async e => {
     } catch { toast('Der Anhang lässt sich gerade nicht laden.'); }
     a.classList.remove('busy');
   }
-});
+}
+$('#dNotes').addEventListener('click', notesClick);
 
 /* ---------- Projekte ---------- */
 const pdlg = $('#pdlg'); let pEdit = null;
@@ -1571,17 +1581,19 @@ function openDs(id) {
   DS = { id, due: t.due || null, time: t.time || null, recur: t.recur || null, counts: dsCounts() };
   $('#dsT').textContent = t.title || 'Ohne Titel'; $('#dsIn').value = ''; $('#dsP').textContent = '';
   $('#dsCal').innerHTML = dsCal(); dsFill();
-  ds.classList.remove('out'); ds.style.removeProperty('--dy'); ds.showModal();
+  ds.classList.remove('out'); if (sheetMode()) dsSheet.show(); else { ds.style.transform = ''; ds.showModal(); }
   const cal = $('#dsCal'), sel = cal.querySelector('.sel'); $('.dsc').scrollTop = 0; cal.scrollTop = 0;
   if (sel) cal.scrollTop = Math.max(0, sel.getBoundingClientRect().top - cal.getBoundingClientRect().top - 52);
   if (!sheetMode()) $('#dsIn').focus(); else $('#dsOk').focus({ preventScroll: true });
 }
 // Schließen mit Animation (nach unten weg)
 function dsHide() {
-  if (!ds.open || ds.classList.contains('out')) return;
+  if (!ds.open) return;
+  if (dsSheet.open) { dsSheet.hide(); return; }
+  if (ds.classList.contains('out')) return;
   if (reduce) { ds.close(); return; }
   ds.classList.add('out'); let fin = false;
-  const end = () => { if (fin) return; fin = true; ds.close(); ds.classList.remove('out'); ds.style.removeProperty('--dy'); };
+  const end = () => { if (fin) return; fin = true; ds.close(); ds.classList.remove('out'); };
   ds.addEventListener('animationend', end, { once: true }); setTimeout(end, 320);
 }
 function dsSave(due, time, recur) {
@@ -1622,20 +1634,106 @@ $('#dsRec').addEventListener('change', e => { DS.recur = keepAfter(keyRec(e.targ
 $('#dsOk').onclick = () => { const r = dsParse(); if (r) dsSave(r.due, r.time, r.recur || DS.recur); else dsSave(DS.due, DS.time, DS.recur); };
 $('#dsClose').onclick = dsHide;
 ds.addEventListener('cancel', e => { e.preventDefault(); dsHide(); });
-// Nach unten ziehen schließt das Fenster
-let dsDrag = null;
-$('#dsDrag').addEventListener('pointerdown', e => { if (!sheetMode() || e.target.closest('button,input') || !e.isPrimary) return; dsDrag = { y: e.clientY, t: performance.now(), dy: 0, pid: e.pointerId, v: 0 }; ds.classList.add('drag'); try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} });
-$('#dsDrag').addEventListener('pointermove', e => {
-  if (!dsDrag || e.pointerId !== dsDrag.pid) return; const now = performance.now(), raw = e.clientY - dsDrag.y;
-  dsDrag.v = (raw - dsDrag.dy) / Math.max(1, now - dsDrag.t); dsDrag.t = now; dsDrag.dy = raw;
-  ds.style.setProperty('--dy', (raw > 0 ? raw : raw / 4) + 'px');
-});
-const dsDragEnd = e => {
-  if (!dsDrag || e.pointerId !== dsDrag.pid) return; const d = dsDrag; dsDrag = null; ds.classList.remove('drag');
-  if (d.dy > 110 || (d.dy > 30 && d.v > 0.5)) dsHide(); else ds.style.setProperty('--dy', '0px');
-};
-$('#dsDrag').addEventListener('pointerup', dsDragEnd);
-$('#dsDrag').addEventListener('pointercancel', dsDragEnd);
+// Nach unten ziehen oder wischen schließt das Fenster
+const dsSheet = makeSheet(ds, { handle: $('#dsDrag'), onHide: () => { if (ds.contains(document.activeElement)) document.activeElement.blur(); } });
+
+/* ---------- Fenster von unten (Handy) ---------- */
+// Folgt dem Finger, federt in die Raststellen und schließt nach kurzem Ziehen oder schnellem Wischen nach unten.
+// Am Griff zieht man immer. Im Inhalt nur, wenn er ganz oben ist und man nach unten zieht, oder wenn das Fenster halb offen ist.
+// o.detents(h): Raststellen als Abstand von ganz oben, aufsteigend. Die letzte ist die unterste.
+function makeSheet(el, o = {}) {
+  const sh = { pos: 0, H: 0, d: [0], open: false, closing: false };
+  let raf = 0, G = null;
+  const measure = () => { sh.H = el.offsetHeight || innerHeight; sh.d = o.detents ? o.detents(sh.H) : [0]; };
+  const set = y => {
+    sh.pos = y; el.style.transform = `translate3d(0,${y.toFixed(1)}px,0)`;
+    const lo = sh.d[sh.d.length - 1]; el.style.setProperty('--bd', Math.max(0, Math.min(1, 1 - (y - lo) / Math.max(1, sh.H - lo))).toFixed(3));
+    o.onPos?.(y, sh);
+  };
+  const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
+  // Feder mit Steifigkeit k und Dämpfung z (1 = ohne Nachschwingen). v in px/ms, damit ein Wisch ohne Ruck weiterläuft.
+  function spring(to, v, k, z, out) {
+    stop(); let x = sh.pos, vs = v * 1000, last = performance.now(); const c = 2 * z * Math.sqrt(k);
+    const step = now => {
+      let dt = Math.min(0.05, Math.max(0, now - last) / 1000); last = now;
+      while (dt > 1e-6) { const h = Math.min(dt, 0.004); vs += (-k * (x - to) - c * vs) * h; x += vs * h; dt -= h; }
+      if (out && x >= sh.H) { raf = 0; out(); return; }
+      if (!out && Math.abs(x - to) < 0.3 && Math.abs(vs) < 10) { raf = 0; set(to); return; }
+      set(x); raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+  sh.show = low => {
+    stop(); sh.closing = false; G = null; el.classList.remove('drag');
+    el.style.transform = 'translate3d(0,100%,0)'; el.style.setProperty('--bd', '0');
+    if (!el.open) el.showModal();
+    sh.open = true; measure(); const to = low ? sh.d[sh.d.length - 1] : sh.d[0];
+    if (reduce) { set(to); return; }
+    set(sh.H); spring(to, 0, 250, 0.74);
+  };
+  sh.top = () => sh.pos <= sh.d[0] + 1;
+  sh.expand = () => { if (!sh.open || sh.closing || sh.top()) return; measure(); if (reduce) set(sh.d[0]); else spring(sh.d[0], 0, 380, 0.9); };
+  sh.hide = (v = 0) => {
+    if (!el.open || sh.closing) return; sh.closing = true; G = null; el.classList.remove('drag'); o.onHide?.();
+    const end = () => { stop(); sh.closing = false; sh.open = false; el.close(); el.style.transform = ''; };
+    if (reduce) { end(); return; }
+    measure(); spring(sh.H + 60, Math.max(v, 0.8), 420, 1, end);
+  };
+  el.addEventListener('close', () => { if (el.open) return; stop(); sh.open = false; sh.closing = false; el.style.transform = ''; });
+  // Loslassen: schneller Wisch geht eine Raststelle weiter, sonst zur nächsten. Weit genug nach unten schließt.
+  const release = (v, moved) => {
+    const d = sh.d, lo = d[d.length - 1], p = sh.pos, F = 0.3;
+    let to;
+    if (v > F && moved > 8) to = d.find(x => x > p + 2);
+    else if (v < -F) to = [...d].reverse().find(x => x < p - 2) ?? d[0];
+    else if (p > lo + Math.min(90, (sh.H - lo) * 0.22)) to = undefined;
+    else to = d.reduce((a, b) => Math.abs(b - p) < Math.abs(a - p) ? b : a);
+    if (to === undefined) sh.hide(v); else if (reduce) set(to); else spring(to, v, 380, 0.88);
+  };
+  const move = y => {
+    const now = performance.now(); G.s.push([now, y]); while (G.s.length > 2 && now - G.s[0][0] > 100) G.s.shift();
+    let p = G.p0 + y - G.y0; const top = sh.d[0];
+    if (p < top) { const over = top - p; p = top - over / (1 + over / 160) * 0.6; }
+    set(p);
+  };
+  const end = () => {
+    const g = G; G = null; if (!g || g.mode !== 's') return; el.classList.remove('drag');
+    const s = g.s, now = performance.now(); let v = 0;
+    if (s.length > 1 && now - s[s.length - 1][0] < 90) { const a = s[0], b = s[s.length - 1]; v = (b[1] - a[1]) / Math.max(8, b[0] - a[0]); }
+    release(v, sh.pos - g.p0);
+  };
+  const scrollers = n => { const a = []; for (; n && n !== el; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) a.push(n); return a; };
+  el.addEventListener('touchstart', e => {
+    G = null; if (!sh.open || sh.closing || e.touches.length !== 1 || !sheetMode()) return;
+    const t = e.touches[0]; G = { x: t.clientX, y: t.clientY, tg: e.target, mode: '', s: [] };
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (!G || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - G.x, dy = t.clientY - G.y;
+    if (!G.mode) {
+      if (!dx && !dy) return;
+      const hd = o.handle?.contains(G.tg), ed = G.tg.closest?.('textarea,input');
+      if (hd) G.mode = 's';
+      else if ((ed && ed === document.activeElement) || Math.abs(dx) > Math.abs(dy)) G.mode = 'n';
+      else if (!sh.top()) G.mode = 's';
+      else G.mode = dy > 0 && scrollers(G.tg).every(n => n.scrollTop <= 0) ? 's' : 'n';
+      if (G.mode === 's') { stop(); measure(); G.p0 = sh.pos; G.y0 = t.clientY; el.classList.add('drag'); }
+    }
+    if (G.mode !== 's') return;
+    e.preventDefault(); move(t.clientY);
+  }, { passive: false });
+  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+  // Mit der Maus nur am Griff
+  const hd = o.handle;
+  hd?.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button || !sh.open || sh.closing || !sheetMode() || e.target.closest('button,input,select,textarea')) return;
+    stop(); measure(); G = { mode: 's', p0: sh.pos, y0: e.clientY, s: [], pid: e.pointerId }; el.classList.add('drag');
+    try { hd.setPointerCapture(e.pointerId); } catch {}
+  });
+  hd?.addEventListener('pointermove', e => { if (G && G.pid === e.pointerId) move(e.clientY); });
+  for (const ev of ['pointerup', 'pointercancel']) hd?.addEventListener(ev, e => { if (G && G.pid === e.pointerId) end(); });
+  return sh;
+}
 
 /* ---------- Mehrere Zeilen einfügen ---------- */
 // Eine eingefügte Liste wird zu einzelnen Aufgaben. Einrückung macht Unteraufgaben.
@@ -1890,22 +1988,26 @@ setInterval(() => {
 }, 15000);
 
 // Erinnerungen in den Details
+const remLis = t => { const now = Date.now(); return effRems(t).map(r => { const ms = remMs(t, r), l = remLabel(t, r); return `<li data-rid="${esc(r.id)}"${ms && ms < now ? ' class="past"' : ''}>${I.bell}<span>${l ? esc(l) + '<i>' + esc(ms ? fmtAt(ms) : 'braucht ein Datum') + '</i>' : esc(ms ? fmtAt(ms) : '')}${r.auto ? '<i>automatisch</i>' : ''}</span>${r.auto ? '' : `<button type="button" class="del" aria-label="Erinnerung löschen" title="Erinnerung löschen">${I.x}</button>`}</li>`; }).join(''); };
+const remOpts = t => '<option value="">Erinnerung hinzufügen …</option>' + (isDate(t.due) ? REMS.map(([m, l]) => `<option value="${m}">${esc(l)}${m === 0 && !t.time ? ' (9 Uhr)' : ''}</option>`).join('') : '') + '<option value="at">Datum und Uhrzeit wählen …</option>';
 function fillRems(t) {
-  const now = Date.now(), rs = effRems(t);
-  $('#dRems').innerHTML = rs.map(r => { const ms = remMs(t, r), l = remLabel(t, r); return `<li data-rid="${esc(r.id)}"${ms && ms < now ? ' class="past"' : ''}>${I.bell}<span>${l ? esc(l) + '<i>' + esc(ms ? fmtAt(ms) : 'braucht ein Datum') + '</i>' : esc(ms ? fmtAt(ms) : '')}${r.auto ? '<i>automatisch</i>' : ''}</span>${r.auto ? '' : `<button type="button" class="del" aria-label="Erinnerung löschen" title="Erinnerung löschen">${I.x}</button>`}</li>`; }).join('');
-  if (document.activeElement !== $('#dRemAdd')) $('#dRemAdd').innerHTML = '<option value="">Erinnerung hinzufügen …</option>' + (isDate(t.due) ? REMS.map(([m, l]) => `<option value="${m}">${esc(l)}${m === 0 && !t.time ? ' (9 Uhr)' : ''}</option>`).join('') : '') + '<option value="at">Datum und Uhrzeit wählen …</option>';
+  $('#dRems').innerHTML = remLis(t);
+  if (document.activeElement !== $('#dRemAdd')) $('#dRemAdd').innerHTML = remOpts(t);
   $('#dRemAt').hidden = true;
 }
 const addRem = r => { const t = cur(); if (!t) return; const rs = remsOf(t); if (rs.some(x => (r.at && x.at === r.at) || (r.min != null && x.min === r.min))) return; put('tasks', { ...t, rem: [...rs, { id: 'r' + uid(), ...r }].slice(0, 10) }); remHint(); };
-$('#dRemAdd').addEventListener('change', e => {
+// Auswahl „Erinnerung hinzufügen“; bei „Datum und Uhrzeit“ erscheint ein Feld dafür
+const remPick = (inp, show) => e => {
   const v = e.target.value, t = cur(); e.target.value = ''; if (!v || !t) return;
   if (v !== 'at') { addRem({ min: +v }); return; }
-  const inp = $('#dRemAt'), d0 = new Date(Date.now() + 36e5);
+  const d0 = new Date(Date.now() + 36e5);
   inp.value = isDate(t.due) && localMs(t.due, t.time) > Date.now() ? t.due + 'T' + (t.time || '09:00') : ymd(d0) + 'T' + pad(d0.getHours()) + ':00';
-  inp.hidden = false; inp.focus(); try { inp.showPicker(); } catch {}
-});
+  show(true); inp.focus(); try { inp.showPicker(); } catch {}
+};
+$('#dRemAdd').addEventListener('change', remPick($('#dRemAt'), v => $('#dRemAt').hidden = !v));
 $('#dRemAt').addEventListener('change', e => { const v = e.target.value; if (AT_RE.test(v)) { addRem({ at: v }); e.target.hidden = true; } });
-$('#dRems').addEventListener('click', e => { const b = e.target.closest('.del'), li = e.target.closest('[data-rid]'), t = cur(); if (!b || !li || !t) return; put('tasks', { ...t, rem: remsOf(t).filter(r => r.id !== li.dataset.rid) }); });
+const remDel = e => { const b = e.target.closest('.del'), li = e.target.closest('[data-rid]'), t = cur(); if (!b || !li || !t) return; put('tasks', { ...t, rem: remsOf(t).filter(r => r.id !== li.dataset.rid) }); };
+$('#dRems').addEventListener('click', remDel);
 // Einmaliger Hinweis, wenn Erinnerungen dieses Gerät noch nicht erreichen
 function remHint() {
   if (NATIVE || LS.get('remHint', false)) return; LS.set('remHint', true);
@@ -1977,6 +2079,184 @@ $('#instBtn').hidden = standalone || NATIVE;
 $('#instBtn').onclick = () => { document.body.classList.remove('nav'); $('#inst').showModal(); };
 $('#instClose').onclick = () => $('#inst').close();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------- Aufgabe auf dem Handy (wie in Todoist) ---------- */
+// Öffnet halb hoch, lässt sich ganz hochziehen und nach unten wegwischen. Unten bleibt das Kommentarfeld stehen.
+const ms = $('#ms'), msTitle = $('#msTitle'), msNoteIn = $('#msNoteIn');
+const msSheet = makeSheet(ms, {
+  handle: $('#msDrag'),
+  detents: h => { const m = h - Math.round(Math.max(innerHeight * 0.65, 400)); return m > 60 ? [0, m] : [0]; },
+  onPos: (y, sh) => {
+    const lo = sh.d[sh.d.length - 1]; $('#msNoteF').style.transform = `translate3d(0,${(-Math.max(0, Math.min(y, lo))).toFixed(1)}px,0)`;
+    const part = y > sh.d[0] + 1; if (part !== ms.classList.contains('part')) ms.classList.toggle('part', part);
+  },
+  onHide: () => { if (ms.contains(document.activeElement)) document.activeElement.blur(); $('#msMenu').hidden = true; }
+});
+const msIc = {
+  cal: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.8"/><circle cx="8.6" cy="15.4" r="1.5" fill="currentColor" stroke="none"/></svg>',
+  flag: f => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5.5 21V4"/><path d="M5.5 4.5h12.6l-2.7 4.6 2.7 4.6H5.5z"${f ? ' fill="currentColor"' : ''}/></svg>`,
+  back: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'
+};
+const autoH = (el, max = 1e4) => { if (!ms.open || el.hidden) return; el.style.height = 'auto'; el.style.height = Math.min(max, el.scrollHeight) + 'px'; };
+// Beschreibung: Aufzählungen als Punkte, Links und Fett wie sonst auch
+const descHtml = s => String(s).split('\n').map(l => { const m = l.match(/^\s*[-*•]\s+(.*)$/); return m ? '•\u00a0' + md(m[1]) : md(l); }).join('<br>');
+function msOpen() {
+  const t = cur(); if (!t) return;
+  $('#msMenu').hidden = true; $('#msLab').hidden = true; $('#msRemAtR').hidden = true; msSubEdit(false); msEditDesc(false, true);
+  $('#msDescV').classList.remove('full');
+  if (!ms.open) msSheet.show(true);
+  msFill(true); $('#msScroll').scrollTop = 0;
+}
+function msFill(force) {
+  const t = cur(); if (!t) { if (ms.open) msSheet.hide(); return; }
+  const free = el => force || document.activeElement !== el;
+  if (free(msTitle)) msTitle.value = String(t.title || '');
+  autoH(msTitle);
+  if ($('#msDesc').hidden) msDescView(t); else if (free($('#msDesc'))) $('#msDesc').value = String(t.desc || '');
+  const pr = prioOf(t);
+  $('#msChk').className = 'chk p' + pr + (t.done ? ' on' : ''); $('#msChk').setAttribute('aria-label', t.done ? 'Wieder öffnen' : 'Erledigen');
+  ms.classList.toggle('isdone', !!t.done);
+  const par = t.parent && S.tasks.get(t.parent);
+  $('#msPar').hidden = !par; if (par) $('#msPar').innerHTML = msIc.back + '<span>' + esc(par.title || 'Ohne Titel') + '</span>';
+  // Projekt und Abschnitt
+  const p = P(t.project), sc = t.parent ? null : secOf(t), inbox = !t.project || t.project === 'inbox';
+  $('#msProjI').innerHTML = inbox ? I.inbox : I.hash; $('#msProjI').style.color = inbox ? '' : okColor(p.color);
+  $('#msProjV').textContent = p.name + (sc ? ' / ' + sc.name : '');
+  if (free($('#msProj'))) $('#msProj').innerHTML = msProjOpts(t);
+  // Datum
+  const n = isDate(t.due) && !t.done ? diff(today(), t.due) : null;
+  $('#msDueI').className = 'msi ' + (n == null ? '' : n < 0 ? 'late' : n === 0 ? 'tod' : n === 1 ? 'tom' : n < 7 ? 'week' : 'later');
+  $('#msDueI').innerHTML = msIc.cal;
+  $('#msDueV').innerHTML = isDate(t.due) ? esc(dueLabel(t.due)) + (t.time ? ' ' + esc(t.time) : '') + (t.recur ? `<span class="msrep" title="${esc(recText(t.recur, t.due))}">${I.rep}</span><span class="msrt">${esc(recText(t.recur, t.due))}</span>` : '') : '<span class="ph">Datum</span>';
+  // Priorität
+  $('#msPrioI').className = 'msi p' + pr; $('#msPrioI').innerHTML = msIc.flag(pr < 4);
+  $('#msPrioV').textContent = 'Priorität ' + pr; if (free($('#msPrio'))) $('#msPrio').value = String(pr);
+  // Labels
+  const ls = labelsOf(t);
+  $('#msLabs').innerHTML = ls.map(l => `<button type="button" class="mslab" data-lab="${esc(l)}" aria-label="Label ${esc(l)} entfernen">${esc(l)}${I.x}</button>`).join('') + (!ls.length && $('#msLab').hidden ? '<span class="ph">Labels</span>' : '');
+  // Frist
+  const dl = isDate(t.deadline) ? t.deadline : null, dn = dl ? diff(today(), dl) : null;
+  $('#msDlR').hidden = !dl; $('#msChDl').hidden = !!dl;
+  if (dl) { $('#msDlV').innerHTML = 'Frist: ' + esc(longD(dl)); $('#msDlR').classList.toggle('late', !t.done && dn < 0); $('#msDlR').classList.toggle('soon', !t.done && dn >= 0 && dn <= 2); if (free($('#msDl'))) $('#msDl').value = dl; }
+  // Erinnerungen
+  const rl = remLis(t); $('#msRemR').hidden = !rl; $('#msChRem').hidden = !!rl; $('#msRems').innerHTML = rl;
+  for (const el of [$('#msRemAdd'), $('#msRemAdd2')]) if (free(el)) el.innerHTML = remOpts(t);
+  // Vorher in „Heute“ zeigen
+  const canPre = isDate(t.due) && !t.done, own = okPre(t.pre);
+  $('#msPreR').hidden = !canPre || !own; $('#msChPre').hidden = !canPre || own;
+  if (canPre) { $('#msPreV').textContent = 'In „Heute“: ' + (own ? preTxt(t.pre) : ''); for (const el of [$('#msPre'), $('#msPre2')]) if (free(el)) el.innerHTML = preOpts(t); }
+  // Unteraufgaben
+  const ks = kids(t.id).sort(ord), shut = LS.get('msSubShut', false);
+  $('#msSubN').textContent = ks.length ? ks.filter(k => k.done).length + '/' + ks.length : '';
+  $('#msSubs').innerHTML = ks.map(k => `<li class="task${k.done ? ' done' : ''}" data-id="${esc(k.id)}"><button class="chk p${prioOf(k)}" type="button" aria-label="${k.done ? 'Wieder öffnen' : 'Erledigen'}: ${esc(k.title)}">${I.check}</button><div class="tb" role="button" tabindex="0"><div class="tt">${esc(k.title)}</div>${isDate(k.due) || kids(k.id).length ? `<div class="meta">${isDate(k.due) ? `<span>${I.cal}${esc(dueLabel(k.due))}${k.time ? ' ' + esc(k.time) : ''}</span>` : ''}${kids(k.id).length ? `<span>${I.sub}${kids(k.id).filter(x => x.done).length}/${kids(k.id).length}</span>` : ''}</div>` : ''}</div></li>`).join('');
+  $('#msSubC').hidden = shut && ks.length > 0; $('#msSubT').setAttribute('aria-expanded', String(!shut)); $('#msSubT').hidden = !ks.length;
+  $('#msSubT').setAttribute('aria-label', shut ? 'Unteraufgaben ausklappen' : 'Unteraufgaben einklappen');
+  // Kommentare
+  $('#msNotesW').hidden = !notesOf(t).length; fillNotes(t, $('#msNotes'), $('#msNotesH'));
+  // Menü
+  const f = ms2 => { const d = new Date(ms2); return d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); };
+  $('#msMenu [data-mm="done"]').textContent = t.done ? 'Wieder öffnen' : 'Erledigen';
+  $('#msMeta').textContent = [t.created ? 'Erstellt am ' + f(t.created) : '', t.done && t.doneAt ? 'Erledigt am ' + f(t.doneAt) : '', t.recur && t.lastDone ? 'Zuletzt erledigt am ' + f(t.lastDone) : ''].filter(Boolean).join(' · ');
+}
+function msProjOpts(t) {
+  const cp = t.project || 'inbox', cs = t.parent ? '' : t.section || '', ind = d => '\u00a0\u00a0\u00a0'.repeat(d);
+  const opt = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${l}</option>`;
+  const secs = (id, d) => t.parent ? '' : secsOf(S.projects.get(id)).map(x => opt(id + '|' + x.id, ind(d + 1) + '/ ' + esc(x.name), id === cp && x.id === cs)).join('');
+  return opt('inbox|', 'Eingang', cp === 'inbox' && !cs) + secs('inbox', 0) + projTree().map(([p, d]) => opt(p.id + '|', ind(d) + esc(p.name), p.id === cp && !cs) + secs(p.id, d)).join('');
+}
+function msDescView(t) {
+  const v = $('#msDescV'), d = String(t.desc || '').trim();
+  v.classList.toggle('ph', !d); v.innerHTML = d ? descHtml(d) : 'Beschreibung';
+  requestAnimationFrame(msClamp);
+}
+// „Mehr anzeigen“ nur, wenn die Beschreibung länger als vier Zeilen ist
+function msClamp() {
+  const v = $('#msDescV'), m = $('#msDescM'); if (v.hidden || !ms.open) { m.hidden = true; return; }
+  const full = v.classList.contains('full'); v.classList.remove('full');
+  const over = v.scrollHeight > v.clientHeight + 2; v.classList.toggle('full', full);
+  m.hidden = !over; m.textContent = full ? 'Weniger anzeigen' : 'Mehr anzeigen';
+}
+function msEditDesc(on, quiet) {
+  const v = $('#msDescV'), ta = $('#msDesc'); v.hidden = on; ta.hidden = !on; $('#msDescM').hidden = true;
+  if (on) { ta.value = String(cur()?.desc || ''); msSheet.expand(); autoH(ta); ta.focus(); }
+  else if (!quiet) { const t = cur(); if (t) msDescView(t); }
+}
+function msSubEdit(on) {
+  $('#msSubAdd').hidden = on; $('#msSubIn').hidden = !on;
+  if (on) { LS.set('msSubShut', false); $('#msSubC').hidden = false; $('#msSubT').setAttribute('aria-expanded', 'true'); msSheet.expand(); $('#msSubIn').focus(); }
+}
+msTitle.addEventListener('input', () => { autoH(msTitle); const v = msTitle.value.replace(/\n/g, ' '); if (v.trim()) upd({ title: v.slice(0, 500) }, true); });
+msTitle.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); msTitle.blur(); } });
+msTitle.addEventListener('change', () => { const v = msTitle.value.replace(/\s+/g, ' ').trim(); if (v) upd({ title: v.slice(0, 500) }); else msTitle.value = cur()?.title || ''; autoH(msTitle); });
+$('#msDescV').addEventListener('click', e => { if (!e.target.closest('a')) msEditDesc(true); });
+$('#msDescV').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); msEditDesc(true); } });
+$('#msDescM').onclick = () => { $('#msDescV').classList.toggle('full'); msClamp(); };
+$('#msDesc').addEventListener('input', e => { autoH(e.target); upd({ desc: e.target.value.slice(0, 5000) }, true); });
+$('#msDesc').addEventListener('blur', () => { if (S.open) flush('tasks/' + S.open); msEditDesc(false); });
+$('#msChk').onclick = () => {
+  const t = cur(); if (!t) return; const close = !t.done && !t.recur;
+  toggle(t.id); if (close) setTimeout(() => { if (ms.open && cur()?.done) msSheet.hide(); }, 380);
+};
+$('#msPar').onclick = () => { const t = cur(); if (t?.parent) openDetail(t.parent); };
+$('#msProj').addEventListener('change', e => {
+  const t = cur(); if (!t) return; const [pr, s0] = e.target.value.split('|'), sc = s0 || null;
+  upd({ project: pr, section: sc }); for (const k of descOf(t.id)) put('tasks', { ...k, project: pr, section: sc });
+});
+$('#msDueR').onclick = () => { if (S.open) openDs(S.open); };
+$('#msPrio').addEventListener('change', e => upd({ prio: +e.target.value }));
+const msAddLab = () => { const i = $('#msLab'), l = i.value.replace(/^@/, '').trim().slice(0, 40), t = cur(); i.value = ''; if (l && t && !labelsOf(t).includes(l)) upd({ labels: [...labelsOf(t), l] }); };
+$('#msLabR').addEventListener('click', e => {
+  const b = e.target.closest('[data-lab]'), t = cur(); if (!t) return;
+  if (b) { const before = [copy(t)]; upd({ labels: labelsOf(t).filter(l => l !== b.dataset.lab) }); toast('Label „' + b.dataset.lab + '“ entfernt', undoOf(before)); return; }
+  const i = $('#msLab'); if (e.target === i) return;
+  i.hidden = false; msFill(false); msSheet.expand(); i.focus();
+});
+$('#msLab').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); msAddLab(); } });
+$('#msLab').addEventListener('blur', () => { msAddLab(); $('#msLab').hidden = true; msFill(false); });
+$('#msDl').addEventListener('change', e => upd({ deadline: e.target.value || null }));
+$('#msDl2').addEventListener('change', e => { const v = e.target.value; e.target.value = ''; if (isDate(v)) upd({ deadline: v }); });
+$('#msDlX').onclick = e => { e.preventDefault(); e.stopPropagation(); const t = cur(); if (!t) return; const before = [copy(t)]; upd({ deadline: null }); toast('Frist entfernt', undoOf(before)); };
+const msRemShow = v => { $('#msRemAtR').hidden = !v; if (v) msSheet.expand(); };
+$('#msRemAdd').addEventListener('change', remPick($('#msRemAt'), msRemShow));
+$('#msRemAdd2').addEventListener('change', remPick($('#msRemAt'), msRemShow));
+$('#msRemAt').addEventListener('change', e => { const v = e.target.value; if (AT_RE.test(v)) { addRem({ at: v }); $('#msRemAtR').hidden = true; } });
+$('#msRems').addEventListener('click', remDel);
+$('#msPre').addEventListener('change', e => setPre(e.target.value));
+$('#msPre2').addEventListener('change', e => setPre(e.target.value));
+$('#msSubs').addEventListener('click', e => { const li = e.target.closest('[data-id]'); if (!li) return; if (e.target.closest('.chk')) toggle(li.dataset.id); else openDetail(li.dataset.id); });
+$('#msSubs').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.tb')) openDetail(e.target.closest('[data-id]').dataset.id); });
+$('#msSubT').onclick = () => { LS.set('msSubShut', !LS.get('msSubShut', false)); msFill(false); };
+$('#msSubP').onclick = () => msSubEdit(true);
+$('#msSubAdd').onclick = () => msSubEdit(true);
+$('#msSubIn').addEventListener('blur', () => { if (!$('#msSubIn').value.trim()) msSubEdit(false); });
+$('#msSubF').addEventListener('submit', e => {
+  e.preventDefault(); const t = cur(), inp = $('#msSubIn'); if (!t || !inp.value.trim()) return; const p = parse(inp.value);
+  put('tasks', newTask({ title: p.title.slice(0, 500), project: t.project || 'inbox', section: t.section || null, parent: t.id, prio: p.prio || 4, due: p.due, time: p.time, recur: p.recur, labels: p.labels, deadline: p.deadline }));
+  inp.value = ''; inp.focus();
+});
+pasteLines($('#msSubIn'), () => { const t = cur(); return t ? { project: t.project || 'inbox', section: t.section || null, parent: t.id } : { project: 'inbox' }; });
+$('#msNotes').addEventListener('click', notesClick);
+msNoteIn.addEventListener('input', () => { autoH(msNoteIn, 140); $('#msNoteGo').hidden = !msNoteIn.value.trim() && !pendFile; });
+msNoteIn.addEventListener('focus', () => msSheet.expand());
+msNoteIn.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#msNoteF').requestSubmit(); } });
+$('#msFile').onchange = pickFile(msNoteIn);
+$('#msNoteF').addEventListener('submit', e => { e.preventDefault(); sendNote(msNoteIn, $('#msNotes')); });
+$('#msMore').onclick = () => { const m = $('#msMenu'); m.hidden = !m.hidden; $('#msMore').setAttribute('aria-expanded', String(!m.hidden)); };
+$('#msMenu').addEventListener('click', e => {
+  const b = e.target.closest('[data-mm]'); if (!b) return; $('#msMenu').hidden = true; $('#msMore').setAttribute('aria-expanded', 'false');
+  const t = cur(); if (!t) return; const k = b.dataset.mm;
+  if (k === 'done') $('#msChk').click();
+  else if (k === 'sub') msSubEdit(true);
+  else if (k === 'del') { msSheet.hide(); delTask(t.id); }
+});
+ms.addEventListener('click', e => {
+  if (!$('#msMenu').hidden && !e.target.closest('#msMenu,#msMore')) { $('#msMenu').hidden = true; $('#msMore').setAttribute('aria-expanded', 'false'); }
+  if (e.target === ms) msSheet.hide();
+});
+ms.addEventListener('focusin', e => { if (e.target.matches('textarea,input:not([type=date]):not([type=file])')) msSheet.expand(); });
+$('#msClose').onclick = () => msSheet.hide();
+ms.addEventListener('cancel', e => { e.preventDefault(); msSheet.hide(); });
+ms.addEventListener('close', () => { if (S.open) flush('tasks/' + S.open); S.open = null; msNoteIn.value = ''; $('#msNoteGo').hidden = !pendFile; });
 
 /* ---------- Tasten & Sonstiges ---------- */
 $('#addBtn').onclick = () => openQA();

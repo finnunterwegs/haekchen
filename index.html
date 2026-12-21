@@ -129,6 +129,59 @@
  </div>
 </dialog>
 
+<dialog id="ms" aria-label="Aufgabe">
+ <div class="mshd" id="msDrag">
+  <span class="grab" aria-hidden="true"></span>
+  <div class="msbar">
+   <button type="button" class="rnd" id="msClose" aria-label="Schließen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+   <button type="button" class="rnd" id="msMore" aria-label="Mehr" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="18.5" cy="12" r="1.9" fill="currentColor"/></svg></button>
+  </div>
+  <div class="msmenu" id="msMenu" role="menu" hidden>
+   <button type="button" role="menuitem" data-mm="done"></button>
+   <button type="button" role="menuitem" data-mm="sub">Unteraufgabe hinzufügen</button>
+   <button type="button" role="menuitem" data-mm="del" class="bad">Aufgabe löschen</button>
+   <p id="msMeta"></p>
+  </div>
+ </div>
+ <div class="msc" id="msScroll">
+  <div class="mscard">
+   <button type="button" class="mspar" id="msPar" hidden></button>
+   <div class="mstl"><button class="chk p4" type="button" id="msChk" aria-label="Erledigen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg></button><textarea id="msTitle" rows="1" aria-label="Titel" enterkeyhint="done"></textarea></div>
+   <div class="msr msdesc"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10.5h16M4 15h16M4 19.5h10"/></svg><div class="msdw"><div class="msdv" id="msDescV" role="button" tabindex="0" aria-label="Beschreibung bearbeiten"></div><textarea id="msDesc" rows="2" placeholder="Beschreibung" aria-label="Beschreibung" hidden></textarea><button type="button" class="msmore" id="msDescM" hidden>Mehr anzeigen</button></div></div>
+   <label class="msr" id="msProjR"><span class="msi" id="msProjI"></span><span class="msv" id="msProjV"></span><select id="msProj" aria-label="Projekt"></select></label>
+   <button type="button" class="msr" id="msDueR"><span class="msi" id="msDueI"></span><span class="msv" id="msDueV"></span></button>
+   <label class="msr" id="msPrioR"><span class="msi" id="msPrioI"></span><span class="msv" id="msPrioV"></span><select id="msPrio" aria-label="Priorität"><option value="1">Priorität 1</option><option value="2">Priorität 2</option><option value="3">Priorität 3</option><option value="4">Priorität 4</option></select></label>
+   <div class="msr" id="msLabR"><span class="msi"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg></span><div class="mslabs" id="msLabs"></div><input id="msLab" type="text" placeholder="Label eingeben" list="labList" autocomplete="off" autocapitalize="off" enterkeyhint="done" aria-label="Label hinzufügen" hidden></div>
+   <label class="msr" id="msDlR" hidden><span class="msi"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span><span class="msv" id="msDlV"></span><button type="button" class="clr" id="msDlX" aria-label="Frist entfernen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button><input id="msDl" type="date" aria-label="Frist ändern"></label>
+   <div class="msr msrem" id="msRemR" hidden><span class="msi"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/></svg></span><ul class="rems" id="msRems"></ul><label class="msadd" aria-label="Erinnerung hinzufügen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><select id="msRemAdd2" aria-label="Erinnerung hinzufügen"></select></label></div>
+   <div class="msr" id="msRemAtR" hidden><span class="msi"></span><input id="msRemAt" type="datetime-local" class="in" aria-label="Erinnerung: Datum und Uhrzeit"></div>
+   <label class="msr" id="msPreR" hidden><span class="msi"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="msv" id="msPreV"></span><select id="msPre" aria-label="Vorher in Heute zeigen"></select></label>
+   <div class="mschips" id="msChips">
+    <label class="msch" id="msChRem"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/></svg><span>Erinnerungen</span><select id="msRemAdd" aria-label="Erinnerung hinzufügen"></select></label>
+    <label class="msch" id="msChDl"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg><span>Frist</span><input id="msDl2" type="date" aria-label="Frist setzen"></label>
+    <label class="msch" id="msChPre"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Vorher zeigen</span><select id="msPre2" aria-label="Vorher in Heute zeigen"></select></label>
+   </div>
+  </div>
+  <div class="mssh"><h3>Unteraufgaben<i id="msSubN"></i></h3><button type="button" class="msib" id="msSubT" aria-label="Unteraufgaben einklappen" aria-expanded="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><button type="button" class="msib" id="msSubP" aria-label="Unteraufgabe hinzufügen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div class="mscard msl" id="msSubC">
+   <ul id="msSubs"></ul>
+   <form id="msSubF" autocomplete="off"><button type="button" class="msaddl" id="msSubAdd"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Unteraufgabe hinzufügen</span></button><input id="msSubIn" type="text" placeholder="Unteraufgabe" aria-label="Unteraufgabe hinzufügen" enterkeyhint="done" hidden></form>
+  </div>
+  <div id="msNotesW" hidden>
+   <div class="mssh"><h3 id="msNotesH">Kommentare</h3></div>
+   <div class="mscard msl"><ul id="msNotes"></ul></div>
+  </div>
+ </div>
+ <form class="msin" id="msNoteF" autocomplete="off">
+  <div class="msfn" id="msFileName"></div>
+  <div class="mspill">
+   <label class="msatt" aria-label="Datei oder Foto anhängen"><input type="file" id="msFile" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 01-7-7l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.4 8.4a1.7 1.7 0 01-2.4-2.4l7.6-7.6"/></svg></label>
+   <textarea id="msNoteIn" rows="1" placeholder="Kommentieren" aria-label="Kommentar schreiben"></textarea>
+   <button type="submit" id="msNoteGo" aria-label="Kommentar senden" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </div>
+ </form>
+</dialog>
+
 <dialog id="pdlg" aria-label="Projekt">
  <form id="pf" class="pad" autocomplete="off">
   <h3 id="pTitle">Neues Projekt</h3>
