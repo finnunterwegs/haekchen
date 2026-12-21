@@ -511,12 +511,18 @@ function renderMain() {
       if (p) h += `<button class="addsec" type="button" data-act="addsec">${I.sec}Abschnitt hinzufügen</button>`;
     }
   } else if (v.k === 'upcoming') {
-    title = 'Demnächst'; sub = MONL[pd(t0).getMonth()] + ' ' + pd(t0).getFullYear();
+    title = 'Demnächst';
+    tools = `<button type="button" class="rnd upcal" data-act="upmon" aria-label="Monat zeigen">${sv('<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3M16 3v3"/><circle cx="8.5" cy="11" r=".9" fill="currentColor"/><circle cx="12" cy="11" r=".9" fill="currentColor"/><circle cx="15.5" cy="11" r=".9" fill="currentColor"/><circle cx="8.5" cy="15" r=".9" fill="currentColor"/><circle cx="12" cy="15" r=".9" fill="currentColor"/>')}</button>`;
+    if (!S.upSel || S.upSel < t0) S.upSel = t0;
     const ts = opn().filter(t => isDate(t.due)).sort(byDue), late = ts.filter(t => t.due < t0);
-    if (late.length) h += grp('Überfällig', late, { proj: 1, par: 1 }, lateBtn, null, 'late');
     const by = new Map(); for (const t of ts) if (t.due >= t0) { if (!by.has(t.due)) by.set(t.due, []); by.get(t.due).push(t); }
-    const days = new Set([...Array(7)].map((_, i) => addD(t0, i))); for (const k of by.keys()) days.add(k);
-    for (const d of [...days].sort()) h += grp(dayHead(d), (by.get(d) || []).sort(byPrio), { proj: 1, par: 1, noDate: 1 }, '', { due: d });
+    h += upStrip();
+    if (late.length) h += grp('Überfällig', late, { proj: 1, par: 1 }, lateBtn, null, 'late');
+    // Alle Tage bis gut fünf Wochen voraus (oder bis nach der gewählten Woche), danach nur Tage mit Aufgaben
+    const end = [addD(t0, 34), addD(wkStart(S.upSel), 20)].sort().pop(), days = new Set();
+    for (let d = t0; d <= end; d = addD(d, 1)) days.add(d);
+    for (const k of by.keys()) days.add(k);
+    for (const d of [...days].sort()) h += upDay(d, (by.get(d) || []).sort(byPrio));
   } else if (v.k === 'label') {
     title = v.id; sub = 'Label'; tk = 'label:' + v.id;
     const ts = opn().filter(t => labelsOf(t).includes(v.id)).sort(byDue);
@@ -543,7 +549,7 @@ function renderMain() {
     const nv = (k, l, ic, n, id) => `<li><button class="nv" type="button" data-act="go" data-go="${k}"${id ? ` data-id="${esc(id)}"` : ''}>${ic}<span>${l}</span><span class="n">${n || ''}</span></button></li>`;
     h = `<section class="grp"><ul class="blist">${nv('inbox', 'Eingang', I.inbox, op.filter(t => !t.parent && isInbox(t)).length)}${nv('today', 'Heute', todayIcon(pd(t0).getDate()), op.filter(t => isDate(t.due) && t.due <= t0).length)}${nv('upcoming', 'Demnächst', I.up, '')}${nv('done', 'Erledigt', I.done, '')}</ul></section>`;
     const pt = projTree();
-    h += `<section class="grp"><h2>Meine Projekte <button class="lnk" type="button" data-act="newproj">Neues Projekt</button></h2><ul class="blist">${pt.length ? pt.map(([p, d]) => `<li><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${4 + 22 * d}px"` : ''}><i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}</span><span class="n">${cnt.get(p.id) || ''}</span></button></li>`).join('') : '<li class="empty-side">Noch keine Projekte.</li>'}</ul></section>`;
+    h += `<section class="grp"><h2>Meine Projekte <button class="lnk" type="button" data-act="newproj">Neues Projekt</button></h2><ul class="blist pblist">${pt.length ? pt.map(([p, d]) => `<li><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${4 + 22 * d}px"` : ''}><i class="dot" style="background:${okColor(p.color)}"></i><span>${esc(p.name)}</span><span class="n">${cnt.get(p.id) || ''}</span></button></li>`).join('') : '<li class="empty-side">Noch keine Projekte.</li>'}</ul></section>`;
     const lc = new Map(); for (const t of op) for (const l of labelsOf(t)) lc.set(l, (lc.get(l) || 0) + 1);
     if (lc.size) h += `<section class="grp"><h2>Labels</h2><ul class="blist">${[...lc.keys()].sort((a, b) => a.localeCompare(b, 'de')).map(l => nv('label', esc(l), I.tag, lc.get(l), l)).join('')}</ul></section>`;
     const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
@@ -563,7 +569,9 @@ function renderMain() {
       if (ds.length > S.doneLimit) h += `<button class="btn more" type="button" data-act="more">Mehr anzeigen</button>`;
     }
   }
+  document.body.dataset.v = v.k;
   $('#title').textContent = title; $('#sub').textContent = sub; setTools(tk, tools); L.innerHTML = h;
+  if (v.k === 'upcoming') upVars();
   $('#back').hidden = !['proj', 'label', 'upcoming', 'done'].includes(v.k); status();
   document.title = title && title !== 'Häkchen' ? title + ' · Häkchen' : 'Häkchen';
 }
@@ -591,10 +599,105 @@ function renderTabs() {
 function renderLists() { renderSide(); renderMain(); renderTabs(); }
 function render() { renderLists(); if (S.open) (ms.open ? msFill(false) : fillDetail(false)); if (qa.open) fillQA(); status(); remSoon(); }
 
+/* ---------- Demnächst: Wochenleiste wie in Todoist ---------- */
+// Oben eine Woche (aufgeklappt ein Monat), darunter alle Tage. Tippen auf einen Tag springt hin, Scrollen markiert den Tag oben.
+let upLock = 0, upRaf = 0, upSwAt = 0, upSw = null;
+const wkStart = d => addD(d, -((pd(d).getDay() + 6) % 7));
+const upHead = d => { const x = pd(d), n = diff(today(), d); return x.getDate() + '. ' + monS(x.getMonth()) + (x.getFullYear() !== pd(today()).getFullYear() ? ' ' + x.getFullYear() : '') + (n === 0 ? ' · Heute' : n === 1 ? ' · Morgen' : '') + ' · ' + WD[x.getDay()]; };
+function upDay(d, ts) {
+  S.rows.push(...ts);
+  return `<section class="grp uday" data-day="${d}"><h2><span>${esc(upHead(d))}</span><button class="uadd" type="button" data-act="add" data-def="${esc(JSON.stringify({ due: d }))}" aria-label="Aufgabe für ${esc(longD(d))} hinzufügen">${I.plus}</button></h2><ul>${ts.map(t => row(t, { proj: 1, par: 1, noDate: 1 })).join('')}</ul></section>`;
+}
+const upLabel = d => monS(pd(d).getMonth()) + ' ' + pd(d).getFullYear();
+function upStrip() {
+  const t0 = today(), sel = S.upSel || t0, month = !!S.upMonth, has = new Set(opn().filter(t => isDate(t.due) && t.due >= t0).map(t => t.due));
+  let from, to, lab;
+  if (month) {
+    const m0 = (S.upMon || sel.slice(0, 7)) + '-01', x = pd(m0);
+    from = wkStart(m0); to = addD(wkStart(ymd(new Date(x.getFullYear(), x.getMonth() + 1, 0))), 6); lab = upLabel(m0);
+  } else { from = S.upWeek || wkStart(sel); to = addD(from, 6); lab = upLabel(sel >= from && sel <= to ? sel : addD(from, 3)); }
+  let cells = '';
+  for (let d = from; d <= to; d = addD(d, 1)) {
+    const past = d < t0, out = month && d.slice(0, 7) !== (S.upMon || sel.slice(0, 7));
+    cells += `<button type="button" class="ud${d === t0 ? ' tod' : ''}${d === sel ? ' sel' : ''}${past ? ' past' : ''}${out ? ' out' : ''}" data-act="upday" data-ud="${d}" aria-label="${esc(longD(d))}"${past ? ' disabled' : ''}${d === sel ? ' aria-current="date"' : ''}><b>${pd(d).getDate()}</b><i${has.has(d) ? ' class="has"' : ''}></i></button>`;
+  }
+  const atStart = !month && from <= wkStart(t0), chev = sv('<path d="M9 6l6 6-6 6"/>');
+  return `<div class="ustrip${month ? ' mon' : ''}" id="ustrip"><div class="umh"><button type="button" class="umon" data-act="upmon" aria-expanded="${month}"><span>${esc(lab)}</span>${chev}</button>`
+    + `<button type="button" class="lnk utod" data-act="uptoday"${sel === t0 && (month || atStart) ? ' hidden' : ''}>Heute</button>`
+    + `<span class="unav"><button type="button" data-act="upprev" aria-label="${month ? 'Vorheriger Monat' : 'Vorherige Woche'}"${atStart || (month && (S.upMon || sel.slice(0, 7)) <= t0.slice(0, 7)) ? ' disabled' : ''}>${I.back}</button><button type="button" data-act="upnext" aria-label="${month ? 'Nächster Monat' : 'Nächste Woche'}">${chev}</button></span></div>`
+    + `<div class="uwk" aria-hidden="true"><span>M</span><span>D</span><span>M</span><span>D</span><span>F</span><span>S</span><span>S</span></div>`
+    + `<div class="udays">${cells}</div><button type="button" class="ugrab" data-act="upmon" aria-label="${month ? 'Nur die Woche zeigen' : 'Ganzen Monat zeigen'}"><i></i></button></div>`;
+}
+// Höhe der festen Kopfzeilen, damit die Tagesüberschriften darunter kleben
+function upVars() {
+  const top = $('.top'), st = $('#ustrip'); if (!st) return;
+  const th = getComputedStyle(top).position === 'sticky' ? top.offsetHeight : 0, r = document.documentElement.style;
+  r.setProperty('--toph', th + 'px'); r.setProperty('--uph', (th + st.offsetHeight) + 'px');
+}
+function upRedraw(dir) {
+  const st = $('#ustrip'); if (!st) return;
+  const w = document.createElement('div'); w.innerHTML = upStrip(); const ns = w.firstElementChild; st.replaceWith(ns); upVars();
+  if (dir && !reduce) ns.querySelector('.udays').animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' });
+}
+function upScrollTo(d, smooth) {
+  const sec = listEl.querySelector(`.uday[data-day="${d}"]`), sc = $('#scroller'); if (!sec) return;
+  const st = $('#ustrip'), off = st ? st.getBoundingClientRect().bottom - sc.getBoundingClientRect().top : 0;
+  const top = d === today() ? 0 : sec.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - off + 1;
+  upLock = Date.now() + (smooth ? 900 : 150); sc.scrollTo({ top: Math.max(0, top), behavior: smooth && !reduce ? 'smooth' : 'auto' });
+}
+function upPick(d) {
+  if (!isDate(d) || d < today()) return;
+  S.upSel = d; S.upWeek = wkStart(d); const wasMonth = S.upMonth; S.upMonth = false;
+  if (!listEl.querySelector(`.uday[data-day="${d}"]`) || wasMonth) renderMain(); else upRedraw();
+  requestAnimationFrame(() => upScrollTo(d, true));
+}
+function upShift(n) {
+  const t0 = today();
+  if (S.upMonth) {
+    const x = pd((S.upMon || S.upSel.slice(0, 7)) + '-01'), m = ymd(new Date(x.getFullYear(), x.getMonth() + n, 1)).slice(0, 7);
+    if (m < t0.slice(0, 7)) return; S.upMon = m; upRedraw(n); return;
+  }
+  const w = addD(S.upWeek || wkStart(S.upSel), 7 * n); if (w < wkStart(t0)) return;
+  S.upWeek = w; const d = w < t0 ? t0 : w; S.upSel = d;
+  if (!listEl.querySelector(`.uday[data-day="${d}"]`)) renderMain(); else upRedraw(n);
+  requestAnimationFrame(() => upScrollTo(d, true));
+}
+function upToggle() {
+  S.upMonth = !S.upMonth; S.upMon = S.upSel.slice(0, 7); S.upWeek = wkStart(S.upSel);
+  const st = $('#ustrip'), h0 = st ? st.offsetHeight : 0; upRedraw();
+  const ns = $('#ustrip'); if (ns && !reduce) ns.querySelector('.udays').animate([{ maxHeight: Math.max(52, h0 - 120) + 'px', opacity: .6 }, { maxHeight: ns.querySelector('.udays').offsetHeight + 'px', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)' });
+}
+// Beim Scrollen den obersten sichtbaren Tag markieren
+function upSpy() {
+  upRaf = 0; if (S.view.k !== 'upcoming' || Date.now() < upLock) return;
+  const st = $('#ustrip'); if (!st) return; const lim = st.getBoundingClientRect().bottom + 24;
+  let d = null; for (const sec of listEl.querySelectorAll('.uday')) if (sec.getBoundingClientRect().bottom > lim) { d = sec.dataset.day; break; }
+  if (!d || d === S.upSel) return;
+  const prev = S.upSel; S.upSel = d;
+  if (!S.upMonth && wkStart(d) !== (S.upWeek || wkStart(d))) { S.upWeek = wkStart(d); upRedraw(d > prev ? 1 : -1); return; }
+  S.upWeek = S.upWeek || wkStart(d);
+  for (const b of st.querySelectorAll('[data-ud]')) { const on = b.dataset.ud === d; b.classList.toggle('sel', on); if (on) b.setAttribute('aria-current', 'date'); else b.removeAttribute('aria-current'); }
+  if (!S.upMonth) st.querySelector('.umon span').textContent = upLabel(d);
+  st.querySelector('.utod').hidden = d === today();
+}
+$('#scroller').addEventListener('scroll', () => { if (S.view.k === 'upcoming' && !upRaf) upRaf = requestAnimationFrame(upSpy); }, { passive: true });
+addEventListener('resize', () => { if (S.view.k === 'upcoming') upVars(); });
+$('#tools').addEventListener('click', e => { if (e.target.closest('[data-act="upmon"]')) upToggle(); });
+// Wischen über die Tage wechselt die Woche (aufgeklappt den Monat), am Griff nach unten oder oben ziehen klappt auf und zu
+$('#list').addEventListener('pointerdown', e => { const z = e.target.closest('#ustrip .udays, #ustrip .ugrab'); if (z && e.isPrimary) upSw = { x: e.clientX, y: e.clientY, id: e.pointerId, grab: z.classList.contains('ugrab') }; });
+document.addEventListener('pointerup', e => {
+  const g = upSw; if (!g || e.pointerId !== g.id) return; upSw = null;
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) { upSwAt = Date.now(); upShift(dx < 0 ? 1 : -1); }
+  else if (g.grab && Math.abs(dy) > 18) { upSwAt = Date.now(); if ((dy > 0) !== !!S.upMonth) upToggle(); }
+});
+document.addEventListener('pointercancel', e => { if (upSw && e.pointerId === upSw.id) upSw = null; });
+
 /* ---------- Navigation ---------- */
 const hashOf = v => v.k === 'proj' ? 'p-' + v.id : ['inbox', 'today', 'upcoming', 'done', 'browse'].includes(v.k) ? v.k : '';
 function go(v, o = {}) {
   if (v.k === 'proj' && v.id) addRecentV('proj:' + v.id);
+  if (v.k === 'upcoming' && S.view?.k !== 'upcoming') { S.upSel = today(); S.upWeek = null; S.upMonth = false; }
   S.view = v; if (v.k !== 'search') { $('#q').value = ''; S.prev = null; }
   const h = hashOf(v); if (h && !o.fromHash && location.hash !== '#' + h) history.replaceState(null, '', '#' + h);
   document.body.classList.remove('nav'); S.doneLimit = 100; renderLists(); $('#scroller').scrollTop = 0;
@@ -642,6 +745,10 @@ $('#list').addEventListener('click', e => {
   if (dli && S.tasks.get(dli.dataset.id) && !S.tasks.get(dli.dataset.id).done) { e.preventDefault(); openDs(dli.dataset.id); return; }
   const a = e.target.closest('[data-act]'); if (!a) return; const li = a.closest('[data-id]'), id = li && li.dataset.id, act = a.dataset.act;
   if (act === 'fold') { LS.set('fold.' + id, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
+  if (act === 'upday') { if (Date.now() - upSwAt > 350) upPick(a.dataset.ud); return; }
+  if (act === 'upmon') { if (Date.now() - upSwAt > 350) upToggle(); return; }
+  if (act === 'upprev' || act === 'upnext') { upShift(act === 'upnext' ? 1 : -1); return; }
+  if (act === 'uptoday') { upPick(today()); return; }
   if (act === 'go') { const k = a.dataset.go; if (S.view.k === 'search' && S.view.q) addRecentQ(S.view.q); go(k === 'proj' || k === 'label' ? { k, id: a.dataset.id } : { k }); return; }
   if (act === 'rq') { S.view = { k: 'search', q: a.dataset.q }; addRecentQ(a.dataset.q); toolsKey = ''; renderLists(); return; }
   if (act === 'rqdel') { LS.set('recentQ', recentQ().filter(x => x !== a.dataset.q)); renderMain(); return; }
@@ -1867,7 +1974,7 @@ function dgPlan(slot) {
   return { D, parent, before, afterId, sec: slot.sec };
 }
 function dgMove(x, y) {
-  dg.x = x; dg.y = y; dg.ghost.style.transform = `translate(${x - dg.sx}px,${y - dg.sy}px)`;
+  dg.x = x; dg.y = y; dg.ghost.style.transform = `translate3d(${x - dg.sx}px,${y - dg.sy}px,0)`;
   if (!liOf(dg.id)?.classList.contains('dgsrc')) dgMark();
   let best = null, bd = Infinity; for (const s of dgSlots()) { const d = Math.abs(s.y - y); if (d < bd) { bd = d; best = s; } }
   if (!best) { dg.drop = null; dg.line.hidden = true; return; }
@@ -1934,10 +2041,108 @@ document.addEventListener('pointermove', e => {
 const dgUp = e => { if (dgP && e.pointerId === dgP.pid) { clearTimeout(dgP.timer); dgP = null; } if (dg) dgEnd(e.type === 'pointerup'); };
 document.addEventListener('pointerup', dgUp);
 document.addEventListener('pointercancel', dgUp);
-document.addEventListener('touchmove', e => { if (dg) e.preventDefault(); }, { passive: false });
-document.addEventListener('contextmenu', e => { if (dg || (dgP && !dgP.mouse)) e.preventDefault(); });
-addEventListener('keydown', e => { if (dg && e.key === 'Escape') { e.preventDefault(); dgEnd(false); } }, true);
+document.addEventListener('touchmove', e => { if (dg || pg) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (dg || pg || (dgP && !dgP.mouse) || (pgP && !pgP.mouse)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (dg) { e.preventDefault(); dgEnd(false); } else if (pg) { e.preventDefault(); pgEnd(false); } }, true);
 listEl.addEventListener('click', e => { if (Date.now() - dgAt < 400) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
+/* ---------- Projekte ziehen ---------- */
+// In der Seitenleiste und unter „Durchsuchen“. Maus: ziehen. Finger: kurz halten, dann ziehen. Nach rechts ziehen macht ein Unterprojekt.
+let pg = null, pgP = null, pgAt = 0;
+const PGSTEP = 28;
+const pDepth = p => { let d = 0, x = p; while (x && parOf(x) && d < 9) { x = S.projects.get(parOf(x)); d++; } return d; };
+const pgItems = box => [...box.querySelectorAll('[data-go="proj"][data-id]')];
+function pgStart(el, x, y) {
+  const p = S.projects.get(el.dataset.id), box = el.closest('#projs,.pblist'); if (!p || !box) return;
+  const r = el.getBoundingClientRect(), ghost = el.cloneNode(true);
+  ghost.classList.add('pghost'); ghost.classList.remove('on'); ghost.removeAttribute('data-go'); ghost.removeAttribute('data-id');
+  ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+  const line = document.createElement('div'); line.className = 'dline'; line.hidden = true;
+  document.body.append(ghost, line);
+  const sel = box.id === 'projs' ? '#projs' : '#list .pblist';
+  pg = { id: p.id, sub: subProjs(p.id), d0: pDepth(p), box, sel, ind: box.id === 'projs' ? 18 : 22, ghost, line, sx: x, sy: y, x, y, drop: null, raf: 0 };
+  document.body.classList.add('dragging'); try { getSelection().removeAllRanges(); } catch {}
+  try { navigator.vibrate?.(10); } catch {}
+  pgMove(x, y); pg.raf = requestAnimationFrame(pgLoop);
+}
+function pgSlots() {
+  const its = pgItems(pg.box).filter(b => !pg.sub.has(b.dataset.id)), br = pg.box.getBoundingClientRect(), out = []; let prev = null;
+  for (const b of its) { out.push({ y: b.getBoundingClientRect().top, prev, next: b }); prev = b; }
+  out.push({ y: prev ? prev.getBoundingClientRect().bottom : br.top, prev, next: null });
+  return out.map(x => ({ ...x, left: br.left, width: br.width }));
+}
+function pgPlan(sl) {
+  const pP = sl.prev && S.projects.get(sl.prev.dataset.id), nP = sl.next && S.projects.get(sl.next.dataset.id);
+  const min = nP ? pDepth(nP) : 0, max = pP ? Math.min(6, pDepth(pP) + 1) : 0;
+  const D = Math.max(min, Math.min(max, pg.d0 + Math.trunc((pg.x - pg.sx) / PGSTEP)));
+  let parent = null, before = null, after = null;
+  if (nP && D === min) { parent = parOf(nP); before = nP.id; }
+  else if (pP && D === pDepth(pP) + 1) parent = pP.id;
+  else if (pP) { let a = pP; while (a && pDepth(a) > D) a = S.projects.get(parOf(a)); parent = a ? parOf(a) : null; after = a ? a.id : null; }
+  return { D, parent, before, after };
+}
+function pgMove(x, y) {
+  pg.x = x; pg.y = y; pg.ghost.style.transform = `translate3d(${x - pg.sx}px,${y - pg.sy}px,0)`;
+  if (!pg.box.isConnected) { const b = document.querySelector(pg.sel); if (!b) { pg.drop = null; pg.line.hidden = true; return; } pg.box = b; }
+  for (const it of pgItems(pg.box)) it.classList.toggle('dgsrc', pg.sub.has(it.dataset.id));
+  let best = null, bd = Infinity; for (const sl of pgSlots()) { const d = Math.abs(sl.y - y); if (d < bd) { bd = d; best = sl; } }
+  if (!best) { pg.drop = null; pg.line.hidden = true; return; }
+  const plan = pgPlan(best), ind = pg.ind * plan.D + 8;
+  pg.drop = plan; pg.line.hidden = false;
+  pg.line.style.cssText = `top:${Math.round(best.y) - 1}px;left:${Math.round(best.left + ind)}px;width:${Math.max(40, Math.round(best.width - ind - 8))}px`;
+}
+function pgLoop() {
+  if (!pg) return;
+  const sc = pg.box.closest('#side') || $('#scroller'), r = sc.getBoundingClientRect(), z = 56; let v = 0;
+  if (pg.y < r.top + z) v = -Math.ceil((r.top + z - pg.y) / z * 12); else if (pg.y > r.bottom - z) v = Math.ceil((pg.y - (r.bottom - z)) / z * 12);
+  if (v) { const b = sc.scrollTop; sc.scrollTop += v; if (sc.scrollTop !== b) pgMove(pg.x, pg.y); }
+  pg.raf = requestAnimationFrame(pgLoop);
+}
+function pgEnd(ok) {
+  const g = pg; pg = null; if (!g) return; cancelAnimationFrame(g.raf); g.ghost.remove(); g.line.remove();
+  document.body.classList.remove('dragging'); pgAt = Date.now();
+  for (const it of document.querySelectorAll('.nv.dgsrc')) it.classList.remove('dgsrc');
+  if (ok && g.drop) pgApply(g.id, g.drop);
+}
+function pgApply(id, pl) {
+  const p = S.projects.get(id); if (!p) return;
+  const parent = pl.parent && S.projects.has(pl.parent) && !subProjs(id).has(pl.parent) ? pl.parent : null; if (pl.parent && !parent) return;
+  const sib = projList().filter(x => x.id !== id && !x.archived && parOf(x) === parent);
+  let i = pl.before ? sib.findIndex(x => x.id === pl.before) : pl.after ? sib.findIndex(x => x.id === pl.after) + 1 : sib.length;
+  if (i < 0) i = sib.length;
+  const a = sib[i - 1], b = sib[i], out = [];
+  if (parent === parOf(p)) { const all0 = projList().filter(x => !x.archived && parOf(x) === parent), k = all0.findIndex(x => x.id === id); if (all0[k - 1]?.id === a?.id && all0[k + 1]?.id === b?.id) return; }
+  let order = a && b ? (a.order + b.order) / 2 : b ? (b.order || 0) - 1000 : a ? (a.order || 0) + 1000 : Date.now();
+  if (a && b && !((b.order || 0) - (a.order || 0) > 1e-6)) {
+    const base = sib[0].order || Date.now(); sib.splice(i, 0, null);
+    sib.forEach((x, k) => { const o = base + k * 1000; if (x) { if (x.order !== o) out.push({ ...x, order: o }); } else order = o; });
+  }
+  if (parent === parOf(p) && order === p.order && !out.length) return;
+  const before = [p, ...out.map(x => S.projects.get(x.id))].map(copy);
+  out.push({ ...p, parent, order });
+  for (const o of out) put('projects', o);
+  toast(parent !== parOf(p) ? (parent ? 'Jetzt Unterprojekt von ' + P(parent).name : 'Jetzt ein Hauptprojekt') : 'Projekt verschoben', { label: 'Rückgängig', fn: () => { for (const o of before) put('projects', o); } });
+}
+function pgDown(e) {
+  if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || dg || pg) return;
+  const el = e.target.closest('[data-go="proj"][data-id]'); if (!el || !el.closest('#projs,.pblist')) return;
+  pgP = { el, x: e.clientX, y: e.clientY, pid: e.pointerId, mouse: e.pointerType === 'mouse', timer: 0 };
+  if (!pgP.mouse) pgP.timer = setTimeout(() => { const q = pgP; pgP = null; if (q && q.el.isConnected && !dg) pgStart(q.el, q.x, q.y); }, 420);
+}
+$('#projs').addEventListener('pointerdown', pgDown);
+listEl.addEventListener('pointerdown', pgDown);
+document.addEventListener('pointermove', e => {
+  if (pg) { if (e.isPrimary) { e.preventDefault(); pgMove(e.clientX, e.clientY); } return; }
+  if (!pgP || e.pointerId !== pgP.pid) return;
+  const d = Math.hypot(e.clientX - pgP.x, e.clientY - pgP.y);
+  if (!pgP.mouse) { if (d > 8) { clearTimeout(pgP.timer); pgP = null; } return; }
+  if (d < 6) return;
+  const q = pgP; pgP = null; pgStart(q.el, q.x, q.y); if (pg) pgMove(e.clientX, e.clientY);
+});
+const pgUp = e => { if (pgP && e.pointerId === pgP.pid) { clearTimeout(pgP.timer); pgP = null; } if (pg) pgEnd(e.type === 'pointerup'); };
+document.addEventListener('pointerup', pgUp);
+document.addEventListener('pointercancel', pgUp);
+document.addEventListener('click', e => { if (Date.now() - pgAt < 400 && e.target.closest?.('#projs,.pblist')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
 /* ---------- Erinnerungen ---------- */
 // Eine Erinnerung ist {id, min} (Minuten vor dem Datum, ohne Uhrzeit ab 9 Uhr) oder {id, at} (feste Zeit).
