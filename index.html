@@ -5,8 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Häkchen</title>
 <meta name="description" content="Häkchen – deine eigene Aufgaben-App mit Projekten, Labels, Wiederholungen und Sync zwischen Mac und iPhone.">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fdfaff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#110c15" media="(prefers-color-scheme: dark)">
+<script>
+// Design vor dem ersten Bild setzen, sonst blitzt kurz das Standard-Design auf. app.js ruft hkTheme bei Änderungen erneut auf.
+window.hkTheme = function (t) {
+  var d = document.documentElement, P = { bloom: [272, 322, 214], orchid: [302, 338, 262], lavender: [252, 290, 200], aurora: [188, 268, 150], sunset: [14, 328, 42] };
+  t = t || {}; var p = t.p || 'bloom', c = +t.h, h = p === 'custom' && c >= 0 ? [c, (c + 50) % 360, (c + 302) % 360] : P[p] || (p === 'classic' ? null : P.bloom);
+  if (h) { d.removeAttribute('data-th'); d.style.setProperty('--h', h[0]); d.style.setProperty('--h2', h[1]); d.style.setProperty('--h3', h[2]); }
+  else { d.setAttribute('data-th', 'classic'); d.style.removeProperty('--h'); d.style.removeProperty('--h2'); d.style.removeProperty('--h3'); }
+  d.setAttribute('data-glow', (t.glow != null ? t.glow : !!h) ? '1' : '0');
+  d.setAttribute('data-grain', (t.grain != null ? t.grain : !!h) ? '1' : '0');
+  d.style.colorScheme = t.m === 'light' || t.m === 'dark' ? t.m : '';
+};
+try { hkTheme(JSON.parse(localStorage.getItem('hk.th') || 'null')); } catch (e) {}
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Häkchen">

@@ -429,14 +429,27 @@ const MN = { januar: 0, jan: 0, january: 0, februar: 1, feb: 1, february: 1, 'm�
 const MNRE = Object.keys(MN).sort((a, b) => b.length - a.length).join('|');
 const UNIT = { tag: 'd', tage: 'd', day: 'd', days: 'd', woche: 'w', wochen: 'w', week: 'w', weeks: 'w', monat: 'm', monate: 'm', month: 'm', months: 'm', jahr: 'y', jahre: 'y', year: 'y', years: 'y' };
 function mkDate(y, m, d) { const x = new Date(y, m, d); return x.getMonth() === m && x.getDate() === d ? ymd(x) : null; }
-function parse(text) {
+// Tageszeiten nach einem Tag („morgen Abend“) und Zahlwörter („in zwei Wochen“)
+const TOD = { früh: '08:00', frueh: '08:00', morgen: '08:00', morgens: '08:00', vormittag: '10:00', vormittags: '10:00', mittag: '12:00', mittags: '12:00', nachmittag: '15:00', nachmittags: '15:00', abend: '19:00', abends: '19:00', nacht: '22:00', nachts: '22:00', morning: '08:00', afternoon: '15:00', evening: '19:00', night: '22:00' };
+const TODRE = '(?:\\s*(' + Object.keys(TOD).sort((a, b) => b.length - a.length).join('|') + '))?';
+const NUMW = { ein: 1, eine: 1, einen: 1, einem: 1, einer: 1, eins: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, fuenf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12, zwoelf: 12, a: 1, an: 1, one: 1, two: 2, three: 3 };
+const NUMRE = '\\d{1,3}|' + Object.keys(NUMW).sort((a, b) => b.length - a.length).join('|');
+const numW = x => /^\d/.test(x) ? +x : NUMW[x.toLowerCase()];
+function parse(text, ign = []) {
   const r = { title: '', due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, deadline: null, chips: [], marks: [] };
   // Erkannte Stellen werden durch gleich viele Leerzeichen ersetzt. So bleiben die Positionen gleich, und r.marks sagt,
-  // wo im Text etwas erkannt wurde: [von, bis, Art] mit Art 'd' für Datum, Zeit, Wiederholung, Frist und 'o' für den Rest
-  let s = ' ' + text + ' ', aft = false, K = 'o';
-  const take = (re, fn, g) => { s = s.replace(new RegExp('(^|\\s)(?:' + re + ')(?=\\s|$|[,.!?;])', g ? 'gi' : 'i'), (...a) => { if (fn(a.slice(2, -2)) === false) return a[0]; const o = a[a.length - 2]; r.marks.push([o + a[1].length - 1, o + a[0].length - 1, K]); return ' '.repeat(a[0].length); }); };
+  // wo im Text etwas erkannt wurde: [von, bis, Art] mit Art 'd' für Datum, Zeit, Wiederholung, Frist und 'o' für den Rest.
+  // ign: Stellen [von, bis], die nicht erkannt werden sollen (in der Schnelleingabe angetippt)
+  let s = ' ' + text + ' ', aft = false;
+  const hit = (a, b) => ign.some(([x, y]) => a < y && b > x);
+  const RX = (re, g) => new RegExp('(^|\\s)(?:' + re + ')(?=\\s|$|[,.!?;])', g ? 'gi' : 'i');
+  const take = (re, fn, g) => { s = s.replace(RX(re, g), (...a) => { const o = a[a.length - 2], st = o + a[1].length - 1, en = o + a[0].length - 1; if (hit(st, en) || fn(a.slice(2, -2)) === false) return a[0]; r.marks.push([st, en, 'o']); return ' '.repeat(a[0].length); }); };
+  // Datum, Uhrzeit, Wiederholung und Frist: erst alle Fundstellen sammeln [von, bis, Art, Werte]. Je Art zählt die
+  // letzte im Text, die früheren bleiben normaler Text (z. B. „Foto von Herrn Sonntag machen morgen“).
+  const C = [];
+  const cand = (k, re, fn) => { s = s.replace(RX(re, true), (...a) => { const o = a[a.length - 2], st = o + a[1].length - 1, en = o + a[0].length - 1; if (hit(st, en)) return a[0]; const v = fn(a.slice(2, -2)); if (!v) return a[0]; C.push([st, en, k, v]); return ' '.repeat(a[0].length); }); };
   // Frist in geschweiften Klammern, wie in Todoist: {Freitag}, {31.1.}
-  s = s.replace(/\{([^{}\n]{1,40})\}/, (m, x, o) => { const q = parse('x ' + x); if (q.title !== 'x' || !q.due) return m; r.deadline = q.due; r.marks.push([o - 1, o - 1 + m.length, 'd']); return ' '.repeat(m.length); });
+  s = s.replace(/\{([^{}\n]{1,40})\}/g, (m, x, o) => { const st = o - 1, en = st + m.length; if (hit(st, en)) return m; const q = parse('x ' + x); if (q.title !== 'x' || !q.due) return m; C.push([st, en, 'dl', { deadline: q.due }]); return ' '.repeat(m.length); });
   // „alle! 3 Tage“ oder „jeden! Montag“ zählt ab Erledigung (Todoist schreibt every!)
   s = s.replace(/(^|\s)(alle|jeden|jede|jedes|every)!(?=\s)/gi, (m, a, w) => { aft = true; return a + w + ' '; });
   take('p([1-4])', g => { r.prio = +g[0]; });
@@ -445,34 +458,61 @@ function parse(text) {
   if (!r.proj) take('#(eingang|inbox)', () => { r.proj = 'inbox'; });
   if (!r.proj) take('#([^\\s#@]+)', g => { r.projNew = g[0].slice(0, 60); });
   take('@([^\\s#@]+)', g => { const l = g[0].slice(0, 40); if (!r.labels.includes(l)) r.labels.push(l); }, true);
-  K = 'd';
-  take('(?:alle|every)\\s+(\\d{1,3})\\s+(tage|wochen|monate|jahre|days|weeks|months|years)', g => { r.recur = { n: +g[0], u: UNIT[g[1].toLowerCase()] }; });
-  take('(?:jeden|every)\\s+(?:werktag|weekday)|werktags|weekdays', () => { r.recur = { n: 1, u: 'wd' }; });
-  take('(?:jeden|jede|jedes|every)\\s+(tag|woche|monat|jahr|day|week|month|year)', g => { r.recur = { n: 1, u: UNIT[g[0].toLowerCase()] }; });
-  take('(?:jeden|every)\\s+([1-5])\\.?\\s+(' + WDRE + ')(?:\\s+im\\s+monat)?', g => { const k = +g[0], wd = WDN[g[1].toLowerCase()], d = new Date(); let v = nthIn(d.getFullYear(), d.getMonth(), wd, k); if (v < today()) v = nthIn(d.getFullYear(), d.getMonth() + 1, wd, k); r.recur = { n: 1, u: 'mw', nth: k }; r.due = v; });
-  take('(?:jeden|every)\\s+(' + WDRE + ')', g => { r.recur = { n: 1, u: 'w' }; r.due = nextWd(WDN[g[0].toLowerCase()], true); });
-  take('täglich|taeglich|daily', () => { r.recur = { n: 1, u: 'd' }; });
-  take('wöchentlich|woechentlich|weekly', () => { r.recur = { n: 1, u: 'w' }; });
-  take('monatlich|monthly', () => { r.recur = { n: 1, u: 'm' }; });
-  take('jährlich|jaehrlich|yearly|annually', () => { r.recur = { n: 1, u: 'y' }; });
-  if (r.recur) take('(?:ab|nach)\\s+(?:der\\s+)?erledigung|after\\s+completion', () => { aft = true; });
+  const RC = (u, n = 1, x) => ({ recur: { n, u, ...x } }), D = (due, time) => due && { due, time: time || null }, tod = x => x ? TOD[x.toLowerCase()] : null;
+  const wd = x => WDN[x.toLowerCase()];
+  cand('rec', '(?:alle|every)\\s+(' + NUMRE + ')\\s+(tage|wochen|monate|jahre|days|weeks|months|years)', g => { const n = numW(g[0]); return n && RC(UNIT[g[1].toLowerCase()], n); });
+  cand('rec', '(?:jeden|jede|jedes)\\s+(zweiten|zweite|zweites|dritten|dritte|drittes)\\s+(tag|woche|monat|jahr)', g => RC(UNIT[g[1].toLowerCase()], /^zweit/i.test(g[0]) ? 2 : 3));
+  cand('rec', '(?:jeden|every)\\s+(?:werktag|weekday)|werktags|weekdays', () => RC('wd'));
+  cand('rec', '(?:jeden|jede|jedes|every)\\s+(tag|woche|monat|jahr|day|week|month|year)', g => RC(UNIT[g[0].toLowerCase()]));
+  cand('rec', '(?:jeden|every)\\s+([1-5])\\.?\\s+(' + WDRE + ')(?:\\s+im\\s+monat)?', g => { const k = +g[0], w = wd(g[1]), d = new Date(); let v = nthIn(d.getFullYear(), d.getMonth(), w, k); if (v < today()) v = nthIn(d.getFullYear(), d.getMonth() + 1, w, k); return { ...RC('mw', 1, { nth: k }), due: v }; });
+  cand('rec', '(?:jeden|every)\\s+(' + WDRE + ')', g => ({ ...RC('w'), due: nextWd(wd(g[0]), true) }));
+  cand('rec', '(' + WDRE + ')s', g => ({ ...RC('w'), due: nextWd(wd(g[0]), true) }));
+  cand('rec', 'täglich|taeglich|daily', () => RC('d'));
+  cand('rec', 'wöchentlich|woechentlich|weekly', () => RC('w'));
+  cand('rec', 'monatlich|monthly', () => RC('m'));
+  cand('rec', 'jährlich|jaehrlich|yearly|annually', () => RC('y'));
+  cand('aft', '(?:ab|nach)\\s+(?:der\\s+)?erledigung|after\\s+completion', () => ({ aft: true }));
+  cand('due', '(?:übermorgen|uebermorgen)' + TODRE, g => D(addD(today(), 2), tod(g[0])));
+  cand('due', '(?:heute|today|tdy)' + TODRE, g => D(today(), tod(g[0])));
+  cand('due', 'tonight', () => D(today(), '19:00'));
+  cand('due', '(?:morgen|tomorrow|tmr)' + TODRE, g => D(addD(today(), 1), tod(g[0])));
+  cand('due', '(?:übernächste|übernächsten|uebernaechste|uebernaechsten)\\s+woche', () => D(addD(nextWd(1, false), 7)));
+  cand('due', '(?:nächste|nächsten|naechste|naechsten|kommende|kommenden|next)\\s+(?:woche|week)', () => D(nextWd(1, false)));
+  cand('due', '(?:nächsten|naechsten|kommenden|next)\\s+(?:monat|month)', () => { const d = new Date(); return D(ymd(new Date(d.getFullYear(), d.getMonth() + 1, 1))); });
+  cand('due', '(?:(nächstes|naechstes|kommendes|next)\\s+|am\\s+|this\\s+)?(?:wochenende|weekend)', g => D(nextWd(6, !g[0])));
+  cand('due', 'ende\\s+der\\s+woche|end\\s+of\\s+(?:the\\s+)?week', () => D(nextWd(5, true)));
+  cand('due', 'monatsende|ende\\s+des\\s+monats|end\\s+of\\s+(?:the\\s+)?month', () => { const d = new Date(); return D(ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))); });
+  cand('due', 'in\\s+(' + NUMRE + ')\\s+(tag|tagen|days?|woche|wochen|weeks?|monat|monaten|months?|jahr|jahren|years?)', g => { const n = numW(g[0]), u = g[1].toLowerCase()[0]; if (!n) return; return D(u === 'w' ? addD(today(), 7 * n) : u === 'm' ? addM(today(), n) : u === 'j' || u === 'y' ? addM(today(), 12 * n) : addD(today(), n)); });
+  // „in 2 Stunden“, „in einer halben Stunde“: ab jetzt
+  const later = min => { const d = new Date(Date.now() + min * 60e3); return D(ymd(d), pad(d.getHours()) + ':' + pad(d.getMinutes())); };
+  cand('due', 'in\\s+(?:einer\\s+)?halben\\s+stunde', () => later(30));
+  cand('due', 'in\\s+(' + NUMRE + ')\\s+(stunden?|std\\.?|hours?|minuten|min\\.?|minutes?|mins?)', g => { const n = numW(g[0]); return n && later(/^(st|h)/i.test(g[1]) ? n * 60 : n); });
+  cand('due', '(?:(diesen|this)\\s+|am\\s+|nächsten\\s+|naechsten\\s+|kommenden\\s+|next\\s+|on\\s+)?(' + WDRE + ')' + TODRE, g => D(nextWd(wd(g[1]), !!g[0]), tod(g[2])));
+  cand('due', '(?:am\\s+)?(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2,4})?', g => { let y = g[2] ? +g[2] : new Date().getFullYear(); if (y < 100) y += 2000; const v = mkDate(y, +g[1] - 1, +g[0]); if (!v) return; return D(!g[2] && v < today() ? mkDate(y + 1, +g[1] - 1, +g[0]) : v); });
+  cand('due', 'am\\s+(\\d{1,2})\\.(\\d{1,2})', g => { const y = new Date().getFullYear(), v = mkDate(y, +g[1] - 1, +g[0]); if (!v) return; return D(v < today() ? mkDate(y + 1, +g[1] - 1, +g[0]) : v); });
+  cand('due', '(\\d{4})-(\\d{2})-(\\d{2})', g => D(mkDate(+g[0], +g[1] - 1, +g[2])));
+  cand('due', '(?:am\\s+)?(\\d{1,2})\\.?\\s+(' + MNRE + ')\\.?(?:\\s+(\\d{4}))?', g => { const m = MN[g[1].toLowerCase()], y = g[2] ? +g[2] : new Date().getFullYear(), v = mkDate(y, m, +g[0]); if (!v) return; return D(!g[2] && v < today() ? mkDate(y + 1, m, +g[0]) : v); });
+  // „am 5.“: der nächste 5. eines Monats
+  cand('due', 'am\\s+(\\d{1,2})\\.', g => { const d = new Date(); for (let i = 0; i < 3; i++) { const t = new Date(d.getFullYear(), d.getMonth() + i, 1), v = mkDate(t.getFullYear(), t.getMonth(), +g[0]); if (v && v >= today()) return D(v); } });
+  cand('time', '(?:um\\s+|ab\\s+|at\\s+)?([01]?\\d|2[0-3]):([0-5]\\d)(?:\\s*uhr)?', g => ({ time: pad(+g[0]) + ':' + g[1] }));
+  cand('time', '(?:um\\s+|ab\\s+)?([01]?\\d|2[0-3])(?:\\.([0-5]\\d))?\\s*uhr', g => ({ time: pad(+g[0]) + ':' + (g[1] || '00') }));
+  cand('time', '(?:at\\s+)?(1[0-2]|0?[1-9])(?::([0-5]\\d))?(\\s*pm|am)', g => { let h = +g[0] % 12; if (g[2].trim().toLowerCase() === 'pm') h += 12; return { time: pad(h) + ':' + (g[1] || '00') }; });
+  cand('time', 'um\\s+([01]?\\d|2[0-3])(?:\\.([0-5]\\d))?', g => ({ time: pad(+g[0]) + ':' + (g[1] || '00') }));
+  // Je Art die letzte Fundstelle. Ein Datum vor „jeden Montag“ verliert gegen dessen Datum, eine Uhrzeit vor
+  // „morgen Abend“ gegen dessen Uhrzeit. Was verliert, kommt als Text zurück in den Titel.
+  const last = k => C.reduce((m, c) => c[2] === k && (!m || c[0] > m[0]) ? c : m, null);
+  const rc = last('rec'), dc = last('due'), tc = last('time'), ac = rc && last('aft'), lc = last('dl'), win = new Set([rc, ac, lc].filter(Boolean));
+  if (rc) { r.recur = rc[3].recur; if (rc[3].due) r.due = rc[3].due; }
+  if (dc && (!rc?.[3].due || dc[0] > rc[0])) { r.due = dc[3].due; win.add(dc); }
+  const dt = dc && win.has(dc) && dc[3].time ? dc : null;
+  if (tc && (!dt || tc[0] > dt[0])) { r.time = tc[3].time; win.add(tc); } else if (dt) r.time = dt[3].time;
+  if (lc) r.deadline = lc[3].deadline;
+  if (ac) aft = true;
+  for (const c of C) { if (win.has(c)) r.marks.push([c[0], c[1], 'd']); else s = s.slice(0, c[0] + 1) + text.slice(c[0], c[1]) + s.slice(c[1] + 1); }
   if (r.recur && aft && r.recur.u !== 'mw') r.recur.after = true;
-  take('übermorgen|uebermorgen', () => { r.due = addD(today(), 2); });
-  take('heute|today|tdy', () => { r.due = today(); });
-  take('morgen|tomorrow|tmr', () => { r.due = addD(today(), 1); });
-  take('(?:nächste|nächsten|naechste|naechsten|next)\\s+(?:woche|week)', () => { r.due = nextWd(1, false); });
-  take('(?:nächsten|naechsten|next)\\s+(?:monat|month)', () => { const d = new Date(); r.due = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 1)); });
-  take('(?:am\\s+|this\\s+)?(?:wochenende|weekend)', () => { r.due = nextWd(6, true); });
-  take('in\\s+(\\d{1,3})\\s+(tag|tagen|days?|woche|wochen|weeks?|monat|monaten|months?)', g => { const n = +g[0], u = g[1].toLowerCase()[0]; r.due = u === 'w' ? addD(today(), 7 * n) : u === 'm' ? addM(today(), n) : addD(today(), n); });
-  take('(?:am\\s+|nächsten\\s+|naechsten\\s+|next\\s+|on\\s+)?(' + WDRE + ')', g => { r.due = nextWd(WDN[g[0].toLowerCase()], false); });
-  take('(?:am\\s+)?(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2,4})?', g => { let y = g[2] ? +g[2] : new Date().getFullYear(); if (y < 100) y += 2000; const v = mkDate(y, +g[1] - 1, +g[0]); if (!v) return false; r.due = !g[2] && v < today() ? mkDate(y + 1, +g[1] - 1, +g[0]) : v; });
-  take('(\\d{4})-(\\d{2})-(\\d{2})', g => { const v = mkDate(+g[0], +g[1] - 1, +g[2]); if (!v) return false; r.due = v; });
-  take('(?:am\\s+)?(\\d{1,2})\\.?\\s+(' + MNRE + ')\\.?(?:\\s+(\\d{4}))?', g => { const m = MN[g[1].toLowerCase()], y = g[2] ? +g[2] : new Date().getFullYear(); const v = mkDate(y, m, +g[0]); if (!v) return false; r.due = !g[2] && v < today() ? mkDate(y + 1, m, +g[0]) : v; });
-  take('(?:um\\s+|at\\s+)?([01]?\\d|2[0-3]):([0-5]\\d)(?:\\s*uhr)?', g => { r.time = pad(+g[0]) + ':' + g[1]; });
-  take('(?:um\\s+)?([01]?\\d|2[0-3])(?:\\.([0-5]\\d))?\\s*uhr', g => { r.time = pad(+g[0]) + ':' + (g[1] || '00'); });
-  take('(?:at\\s+)?(1[0-2]|0?[1-9])(?::([0-5]\\d))?\\s*(am|pm)', g => { let h = +g[0] % 12; if (g[2].toLowerCase() === 'pm') h += 12; r.time = pad(h) + ':' + (g[1] || '00'); });
   r.title = s.replace(/\s+/g, ' ').trim();
-  if (!r.title) return { ...r, title: text.trim(), due: null, time: null, prio: null, proj: null, projNew: null, labels: [], recur: null, deadline: null, chips: [], marks: [] };
+  // Nur eine Angabe ohne Titel (z. B. „morgen“): trotzdem erkennen, der Text bleibt dann der Titel
+  if (!r.title) r.title = text.trim();
   r.marks.sort((a, b) => a[0] - b[0]);
   if (r.recur && !r.due) r.due = recStart(r.recur);
   if (r.time && !r.due) r.due = today();
@@ -724,6 +764,7 @@ function renderMain() {
     title = 'Einstellungen'; tk = 'settings';
     const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
     h = `<section class="bsec"><div class="bsh"><span class="bsht">Konto</span></div><div class="bcard"><div class="bacct"><span class="av">${esc((S.email || '?')[0].toUpperCase())}</span><span><b>${esc(S.email || '')}</b><small id="bsync"></small></span></div><ul class="blist">${act('out', I.out, 'Abmelden')}</ul></div></section>`
+      + thHtml()
       + `<section class="bsec"><div class="bsh"><span class="bsht">Produktivität</span></div><div class="bcard"><ul class="blist">${act('gostats', I.chart, 'Statistik')}${act('goact', I.pulse, 'Aktivität')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">Wischen in Listen</span></div><div class="bcard"><ul class="blist">${swSel('r', 'Nach rechts wischen')}${swSel('l', 'Nach links wischen')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">App</span></div><div class="bcard"><ul class="blist">${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}</ul></div></section>`
@@ -1077,8 +1118,20 @@ function openQA(def) {
   const h = $('#qaHint'); h.className = 'hint'; h.textContent = 'Erkennt heute, morgen, Montag, 24.12., 15 Uhr, jeden Tag, p1, #Projekt, @Label und {Freitag} als Frist.';
   fillQA(); if (!qa.open) qa.showModal(); qaT.focus();
 }
+// Angetippte Markierungen: diese Stellen nicht als Datum erkennen. Bei jeder Änderung am Text wandern sie mit,
+// wer in eine solche Stelle hineinschreibt, hebt sie wieder auf.
+let qaIgn = [], qaPrev = '';
+function qaShift(o, n) {
+  if (o === n || !qaIgn.length) return;
+  const L = Math.min(o.length, n.length); let p = 0, q = 0;
+  while (p < L && o[p] === n[p]) p++;
+  while (q < L - p && o[o.length - 1 - q] === n[n.length - 1 - q]) q++;
+  const oe = o.length - q, d = n.length - o.length;
+  qaIgn = qaIgn.filter(([a, b]) => b <= p || a >= oe).map(([a, b]) => a >= oe ? [a + d, b + d] : [a, b]);
+}
 function fillQA() {
-  const p = parse(qaT.value), free = id => document.activeElement !== $(id);
+  qaShift(qaPrev, qaT.value); qaPrev = qaT.value;
+  const p = parse(qaT.value, qaIgn), free = id => document.activeElement !== $(id);
   if (!touched.due && free('#qaDue')) $('#qaDue').value = p.due || qaDef.due || '';
   if (!touched.time && free('#qaTime')) $('#qaTime').value = p.time || '';
   if (!touched.prio && free('#qaPrio')) $('#qaPrio').value = String(p.prio || qaDef.prio || 4);
@@ -1096,12 +1149,20 @@ for (const id of ['#qaDue', '#qaTime']) for (const ev of ['input', 'change', 'bl
 // eine unsichtbare Kopie des Texts, in der nur die Markierungen zu sehen sind.
 function qaMark(v, marks) {
   let h = '', at = 0;
-  for (const [a, b, k] of marks) { if (k !== 'd' || a < at) continue; h += esc(v.slice(at, a)) + '<mark>' + esc(v.slice(a, b)) + '</mark>'; at = b; }
+  for (const [a, b, k] of marks) { if (k !== 'd' || a < at) continue; h += esc(v.slice(at, a)) + `<mark data-a="${a}" data-b="${b}">` + esc(v.slice(a, b)) + '</mark>'; at = b; }
   qaHl.innerHTML = at ? h + esc(v.slice(at)) : '';
   qaHl.scrollLeft = qaT.scrollLeft;
 }
 const qaSync = () => { qaHl.scrollLeft = qaT.scrollLeft; };
 for (const ev of ['scroll', 'keyup', 'select', 'focus', 'pointerup']) qaT.addEventListener(ev, qaSync);
+// Tipp auf eine rote Markierung: dort kein Datum erkennen (z. B. „Foto von Herrn Sonntag“)
+qaT.addEventListener('click', e => {
+  if (qaT.selectionStart !== qaT.selectionEnd) return;
+  for (const m of qaHl.querySelectorAll('mark')) {
+    const r = m.getBoundingClientRect();
+    if (e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6) { qaIgn.push([+m.dataset.a, +m.dataset.b]); fillQA(); return; }
+  }
+});
 qaT.addEventListener('input', fillQA);
 for (const [id, k] of [['qaDue', 'due'], ['qaTime', 'time'], ['qaPrio', 'prio'], ['qaProj', 'proj'], ['qaRec', 'rec']]) $('#' + id).addEventListener('change', () => { touched[k] = 1; });
 $('#qaCancel').onclick = () => QUICK ? nativeMsg('close') : qa.close();
@@ -1112,7 +1173,7 @@ window.haekchenQuickShow = () => { if (!S.uid) { $('#lf').hidden || (LS.get('ema
 qaD.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#qaf').requestSubmit(); } });
 $('#qaf').addEventListener('submit', e => {
   e.preventDefault();
-  const p = parse(qaT.value), title = p.title.trim().slice(0, 500); if (!title) return;
+  const p = parse(qaT.value, qaIgn), title = p.title.trim().slice(0, 500); if (!title) return;
   let project = $('#qaProj').value || 'inbox';
   if (project.startsWith('new:')) { const nm = project.slice(4), ex = projList().find(x => String(x.name).toLowerCase() === nm.toLowerCase()); project = ex ? ex.id : createProject(nm).id; }
   let due = $('#qaDue').value || null; const time = $('#qaTime').value || null; const recur = keyRec($('#qaRec').value, due);
@@ -1713,7 +1774,7 @@ function tdRecur(str, due) {
   if ((m = s.match(/^(?:jeden|every) ([a-z]+)$/)) && m[1] in TDWD) return R('w', 1);
   if ((m = s.match(/^(?:jeden|every) ([1-5])\.? ([a-z]+)$/)) && m[2] in TDWD) return R('mw', 1, { nth: +m[1] });
   if ((m = s.match(/^(?:jeden|every) ([a-z0-9]+) ([a-z]+)$/)) && m[1] in TDNTH && m[2] in TDWD) return R('mw', 1, { nth: TDNTH[m[1]] });
-  const p = parse(s); if (p.recur && !p.title.trim()) return R(p.recur.u, p.recur.n, p.recur.nth ? { nth: p.recur.nth } : {});
+  const p = parse('x ' + s); if (p.recur && p.title === 'x') return R(p.recur.u, p.recur.n, p.recur.nth ? { nth: p.recur.nth } : {});
   return null;
 }
 function tdNote(c) {
@@ -2709,6 +2770,37 @@ pcd.addEventListener('close', () => { PC = null; });
 const SWA = { done: ['Erledigen', 'var(--ok)'], date: ['Datum ändern', 'var(--p3)'], rem: ['Erinnerung', 'var(--p3)'], prio: ['Priorität', 'var(--p2)'], move: ['Verschieben', '#1b9aa0'], del: ['Löschen', 'var(--late)'], none: ['Nichts', 'var(--mute)'] };
 // Symbole in der Kapsel beim Wischen; die Erinnerung bekommt einen Wecker wie in Todoist
 const SWI = { done: I.check, date: I.cal, rem: sv('<circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.3 1.6M4 6.5l3-2.8M20 6.5l-3-2.8M7 19.5l-1.3 1.5M17 19.5l1.3 1.5"/>'), prio: I.flag, move: I.move, del: I.trash };
+/* ---------- Design ---------- */
+// Farbe (Farbton), Hell/Dunkel, Leuchten und Körnung. Gespeichert pro Gerät, angewendet von hkTheme() aus index.html.
+const THP = [['bloom', 'Hyperbloom', [272, 322, 214]], ['orchid', 'Orchidee', [302, 338, 262]], ['lavender', 'Lavendel', [252, 290, 200]], ['aurora', 'Aurora', [188, 268, 150]], ['sunset', 'Abendrot', [14, 328, 42]], ['classic', 'Klassisch', null]];
+const thGet = () => LS.get('th', null) || {};
+const thCust = h => [h, (h + 50) % 360, (h + 302) % 360];
+const thSw = ([a, b, c]) => `--a:hsl(${a} 80% 60%);--b:hsl(${b} 88% 68%);--c:hsl(${c} 85% 60%)`;
+function hslHex(h, s = 80, l = 60) { s /= 100; l /= 100; const f = n => { const k = (n + h / 30) % 12, c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(c * 255).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); }
+function hexHue(x) { const v = [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16) / 255), mx = Math.max(...v), mn = Math.min(...v), d = mx - mn; if (!d) return 272; const [r, g, b] = v; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return Math.round((h * 60 + 360) % 360); }
+function thHtml() {
+  const t = thGet(), p = t.p || 'bloom', ch = +t.h >= 0 ? +t.h : 272, on = p !== 'classic';
+  const sw = THP.map(([k, n, h]) => `<button type="button" class="ths" data-thp="${k}" role="radio" aria-checked="${p === k}"${h ? ` style="${thSw(h)}"` : ''}><i></i><span>${n}</span></button>`).join('')
+    + `<label class="ths" data-thp="custom" role="radio" aria-checked="${p === 'custom'}" style="${thSw(thCust(ch))}"><input type="color" id="thC" value="${hslHex(ch)}" aria-label="Eigene Farbe wählen"><i></i><span>Eigene</span></label>`;
+  const tg = (k, l) => `<li class="strow"><span>${l}</span><input type="checkbox" class="tgl" data-thx="${k}"${(t[k] ?? on) ? ' checked' : ''} aria-label="${l}"></li>`;
+  return `<section class="bsec"><div class="bsh"><span class="bsht">Design</span></div><div class="bcard"><div class="thsw" role="radiogroup" aria-label="Farbe">${sw}</div><ul class="blist">`
+    + `<li class="strow"><span>Erscheinungsbild</span><select data-thm aria-label="Erscheinungsbild">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<option value="${v}"${(t.m || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></li>`
+    + tg('glow', 'Leuchten') + tg('grain', 'Körnung') + '</ul></div></section>';
+}
+// Statusleisten-Farbe an den Hintergrund anpassen
+function thMeta() { const c = getComputedStyle(document.body).backgroundColor; for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = c; }
+function thSet(x) {
+  const t = { ...thGet(), ...x }; LS.set('th', t); window.hkTheme?.(t); thMeta();
+  const p = t.p || 'bloom', on = p !== 'classic';
+  for (const el of document.querySelectorAll('.ths')) el.setAttribute('aria-checked', String(el.dataset.thp === p));
+  for (const el of document.querySelectorAll('[data-thx]')) el.checked = !!(t[el.dataset.thx] ?? on);
+  const c = $('#thC')?.closest('.ths'); if (c && +t.h >= 0) c.setAttribute('style', thSw(thCust(+t.h)));
+}
+listEl.addEventListener('click', e => { const b = e.target.closest('[data-thp]'); if (!b) return; if (b.dataset.thp !== 'custom') thSet({ p: b.dataset.thp }); else if (+thGet().h >= 0) thSet({ p: 'custom' }); });
+listEl.addEventListener('input', e => { if (e.target.id === 'thC') thSet({ p: 'custom', h: hexHue(e.target.value) }); });
+listEl.addEventListener('change', e => { const t = e.target; if (t.dataset.thx) thSet({ [t.dataset.thx]: t.checked }); else if (t.matches('[data-thm]')) thSet({ m: t.value }); else if (t.id === 'thC') thSet({ p: 'custom', h: hexHue(t.value) }); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => setTimeout(thMeta, 50));
+setTimeout(thMeta, 0);
 const swAct = dir => { const a = LS.get('sw.' + dir, dir === 'r' ? 'done' : 'date'); return SWA[a] ? a : dir === 'r' ? 'done' : 'date'; };
 const swSel = (dir, l) => `<li class="strow"><span>${l}</span><select data-swdir="${dir}" aria-label="${l}">${Object.entries(SWA).map(([k, [n]]) => `<option value="${k}"${swAct(dir) === k ? ' selected' : ''}>${n}</option>`).join('')}</select></li>`;
 function moveTask(id, v) {
