@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien für den Offline-Betrieb vor.
 // Online wird immer zuerst die neueste Version geladen, offline die zuletzt gespeicherte.
-const CACHE = 'haekchen-v22';
+const CACHE = 'haekchen-v23';
 const FILES = ['./', './index.html', './style.css', './app.js', './config.js', './vendor/firebase.js', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon.svg'];
 
 self.addEventListener('install', e => {

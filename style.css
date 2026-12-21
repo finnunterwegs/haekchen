@@ -67,20 +67,21 @@ ul{list-style:none;margin:0;padding:0}
 .task[style]{padding-left:calc(var(--d) * 32px)}
 .task{position:relative;touch-action:pan-y}
 .task>*{transition:transform .2s}
-.task.swiping{overflow:hidden;transition:background-color .2s;background:color-mix(in srgb,var(--sw-c) 14%,var(--bg))}
-.task.swiping>*{transform:translateX(var(--sx,0px));transition:none;will-change:transform}
-.task.swiping.swback>*{transition:transform .42s cubic-bezier(.2,1.25,.35,1)}
-.task.swiping.arm{background:var(--sw-c)}
-.task.swiping::after{position:absolute;top:50%;transform:translateY(-50%) scale(.92);font-size:14px;font-weight:600;color:var(--sw-c);pointer-events:none;transition:transform .2s cubic-bezier(.2,1.6,.4,1),color .2s}
-.task.swiping.arm::after{transform:translateY(-50%) scale(1.06)}
-.task.swiping::after{content:attr(data-swl)}
-.task.swiping[data-sw=r]::after{left:16px}
-.task.swiping[data-sw=l]::after{right:16px}
-.task.swiping.arm::after{color:#fff}
-.task.swiping.swback::after{opacity:0;transition:opacity .15s}
-.task.swiping.swdone>*{transition:transform .22s cubic-bezier(.3,0,.6,1)}
-.task.swiping.swdone{background:var(--sw-c)}
-.task.swiping.closing{transition:opacity .25s,background-color .2s}
+.task.swiping{clip-path:inset(0 calc(-1 * var(--er,0px)) 0 calc(-1 * var(--el,0px)));border-bottom-color:transparent;transition:border-color .15s}
+.task.swiping::before{content:'';position:absolute;top:0;bottom:0;left:calc(-1 * var(--el,0px));right:calc(-1 * var(--er,0px));border-radius:16px;background:light-dark(#efeff0,#25262a);transform:translateX(var(--sx,0px));will-change:transform;pointer-events:none}
+.task.swiping>:not(.swc){transform:translateX(var(--sx,0px));transition:none;will-change:transform}
+.task.swiping.swback>:not(.swc),.task.swiping.swback::before{transition:transform .42s cubic-bezier(.2,1.25,.35,1)}
+.swc{position:absolute;top:50%;display:grid;place-items:center;overflow:hidden;width:max(0px,calc(var(--sa,0px) - 16px));height:calc((100% - 10px) * (.5 + .5 * var(--sp,0)));border-radius:999px;background:light-dark(var(--sw-c),color-mix(in srgb,var(--sw-c) 78%,#000));color:#fff;transform:translateY(-50%);transition:none;pointer-events:none}
+.swc[hidden]{display:none}
+.task[data-sw=l]>.swc{right:calc(8px - var(--er,0px))}
+.task[data-sw=r]>.swc{left:calc(8px - var(--el,0px))}
+.swc svg{width:24px;height:24px;stroke-width:2;flex:none;transform:scale(calc(.6 + .4 * var(--sp,0)))}
+.task.arm>.swc svg{animation:swpop .34s cubic-bezier(.2,1.8,.4,1)}
+@keyframes swpop{0%{transform:scale(.7)}100%{transform:scale(1)}}
+.task.swiping.swback>.swc{opacity:0;transition:width .42s cubic-bezier(.2,1.25,.35,1),height .3s,opacity .3s}
+.task.swiping.swdone>:not(.swc),.task.swiping.swdone::before{transition:transform .22s cubic-bezier(.3,0,.6,1)}
+.task.swiping.swdone>.swc{opacity:1;transition:width .22s cubic-bezier(.3,0,.6,1)}
+.task.swiping.closing{transition:opacity .25s}
 .tt a,.ds a{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
 .fold{flex:none;align-self:center;display:grid;place-items:center;border:0;background:none;color:var(--mute);width:36px;height:36px;margin:-6px -6px -6px 0;border-radius:8px}
 .fold:hover{background:var(--soft);color:var(--ink)}

@@ -1982,7 +1982,7 @@ $('#tdBtn').onclick = tdOpen;
 // Was beim Wischen passiert, stellst du in den Einstellungen ein (Standard: rechts erledigen, links Datum). Der Inhalt folgt dem Finger und federt zurück.
 const SWT = 80; let sw = null, swipedAt = 0, swRaf = 0;
 const listEl = $('#list');
-const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw, dir = s.dx > 0 ? 'r' : 'l', a = swAct(dir); s.li.style.setProperty('--sx', s.dx + 'px'); if (s.li.dataset.sw !== dir) { s.li.dataset.sw = dir; s.li.dataset.swl = a === 'none' ? '' : SWA[a][0]; s.li.style.setProperty('--sw-c', SWA[a][1]); } const arm = a !== 'none' && Math.abs(s.dx) > SWT; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
+const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw, dir = s.dx > 0 ? 'r' : 'l', a = swAct(dir), ab = Math.abs(s.dx), st = s.li.style; st.setProperty('--sx', s.dx + 'px'); st.setProperty('--sa', ab + 'px'); st.setProperty('--sp', Math.min(1, ab / SWT).toFixed(3)); if (s.li.dataset.sw !== dir) { s.li.dataset.sw = dir; s.li.dataset.swl = a === 'none' ? '' : SWA[a][0]; st.setProperty('--sw-c', SWA[a][1]); s.cap.hidden = a === 'none'; s.cap.innerHTML = SWI[a] || ''; } const arm = a !== 'none' && ab > SWT; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
 listEl.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' || !e.isPrimary || S.sel || document.body.dataset.lay === 'board') return;
   const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],.fold') || li.classList.contains('swback')) return;
@@ -1994,7 +1994,12 @@ listEl.addEventListener('pointermove', e => {
   if (!sw.on) {
     if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
     if (Math.abs(dx) < 10) return;
-    sw.on = true; sw.x += dx > 0 ? 10 : -10; sw.li.classList.add('swiping'); try { sw.li.setPointerCapture(e.pointerId); } catch {}
+    sw.on = true; sw.x += dx > 0 ? 10 : -10;
+    // Die Zeile wird zur Karte, die bis an den Bildschirmrand reicht; in der Lücke dahinter wächst eine Kapsel mit Symbol (wie in Todoist)
+    const li = sw.li, r = li.getBoundingClientRect(); sw.el = Math.max(0, Math.min(r.left, 24)); sw.er = Math.max(0, Math.min(innerWidth - r.right, 24));
+    li.style.setProperty('--el', sw.el + 'px'); li.style.setProperty('--er', sw.er + 'px');
+    sw.cap = li.querySelector(':scope>.swc') || li.appendChild(Object.assign(document.createElement('span'), { className: 'swc' })); sw.cap.setAttribute('aria-hidden', 'true');
+    li.classList.add('swiping'); try { li.setPointerCapture(e.pointerId); } catch {}
   }
   const w = sw.li.offsetWidth, raw = e.clientX - sw.x;
   // Hinter der Schwelle etwas Widerstand, damit es sich wie ein Gummiband anfühlt
@@ -2004,8 +2009,8 @@ listEl.addEventListener('pointermove', e => {
 });
 function swRelease(li, to, done) {
   li.classList.add('swback'); li.classList.remove('arm');
-  requestAnimationFrame(() => li.style.setProperty('--sx', to + 'px'));
-  let fin = false; const end = () => { if (fin) return; fin = true; li.classList.remove('swiping', 'swback'); li.style.removeProperty('--sx'); li.style.removeProperty('--sw-c'); delete li.dataset.sw; delete li.dataset.swl; done?.(); };
+  requestAnimationFrame(() => { li.style.setProperty('--sx', to + 'px'); li.style.setProperty('--sa', Math.abs(to) + 'px'); });
+  let fin = false; const end = () => { if (fin) return; fin = true; li.classList.remove('swiping', 'swback', 'swdone'); for (const k of ['--sx', '--sa', '--sp', '--sw-c', '--el', '--er']) li.style.removeProperty(k); li.querySelector(':scope>.swc')?.remove(); delete li.dataset.sw; delete li.dataset.swl; done?.(); };
   li.addEventListener('transitionend', e => { if (e.propertyName === 'transform') end(); }, { once: true });
   setTimeout(end, reduce ? 0 : 480);
 }
@@ -2015,7 +2020,7 @@ const swEnd = e => {
   const a = swAct(s.dx > 0 ? 'r' : 'l'), go = e.type === 'pointerup' && Math.abs(s.dx) > SWT && a !== 'none';
   if (go && a === 'done') {
     // Inhalt ganz nach rechts schieben und die Zeile dann ausblenden, ohne Zurückspringen
-    const li = s.li; li.classList.add('swback', 'swdone'); li.classList.remove('arm'); requestAnimationFrame(() => li.style.setProperty('--sx', (s.dx > 0 ? 1 : -1) * li.offsetWidth + 'px'));
+    const li = s.li, full = li.offsetWidth + s.el + s.er; li.classList.add('swback', 'swdone'); li.classList.remove('arm'); requestAnimationFrame(() => { li.style.setProperty('--sx', (s.dx > 0 ? 1 : -1) * full + 'px'); li.style.setProperty('--sa', full + 'px'); });
     setTimeout(() => { toggle(s.id); setTimeout(() => { if (li.isConnected && !li.classList.contains('closing')) swRelease(li, 0); }, 420); }, reduce ? 0 : 200);
     return;
   }
@@ -2681,7 +2686,9 @@ pcd.addEventListener('click', e => { if (e.target === pcd) pcd.close(); });
 pcd.addEventListener('close', () => { PC = null; });
 
 // Wischgesten: was nach rechts und nach links passiert (auf diesem Gerät)
-const SWA = { done: ['Erledigen', 'var(--ok)'], date: ['Datum ändern', 'var(--p3)'], rem: ['Erinnerung', '#8e6cef'], prio: ['Priorität', 'var(--p2)'], move: ['Verschieben', '#1b9aa0'], del: ['Löschen', 'var(--late)'], none: ['Nichts', 'var(--mute)'] };
+const SWA = { done: ['Erledigen', 'var(--ok)'], date: ['Datum ändern', 'var(--p3)'], rem: ['Erinnerung', 'var(--p3)'], prio: ['Priorität', 'var(--p2)'], move: ['Verschieben', '#1b9aa0'], del: ['Löschen', 'var(--late)'], none: ['Nichts', 'var(--mute)'] };
+// Symbole in der Kapsel beim Wischen; die Erinnerung bekommt einen Wecker wie in Todoist
+const SWI = { done: I.check, date: I.cal, rem: sv('<circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.3 1.6M4 6.5l3-2.8M20 6.5l-3-2.8M7 19.5l-1.3 1.5M17 19.5l1.3 1.5"/>'), prio: I.flag, move: I.move, del: I.trash };
 const swAct = dir => { const a = LS.get('sw.' + dir, dir === 'r' ? 'done' : 'date'); return SWA[a] ? a : dir === 'r' ? 'done' : 'date'; };
 const swSel = (dir, l) => `<li class="strow"><span>${l}</span><select data-swdir="${dir}" aria-label="${l}">${Object.entries(SWA).map(([k, [n]]) => `<option value="${k}"${swAct(dir) === k ? ' selected' : ''}>${n}</option>`).join('')}</select></li>`;
 function moveTask(id, v) {
