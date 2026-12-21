@@ -166,7 +166,7 @@
    <button type="button" class="mspar" id="msPar" hidden></button>
    <div class="mstl"><button class="chk p4" type="button" id="msChk" aria-label="Erledigen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg></button><textarea id="msTitle" rows="1" aria-label="Titel" enterkeyhint="done"></textarea></div>
    <div class="msr msdesc"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10.5h16M4 15h16M4 19.5h10"/></svg><div class="msdw"><div class="msdv" id="msDescV" role="button" tabindex="0" aria-label="Beschreibung bearbeiten"></div><textarea id="msDesc" rows="2" placeholder="Beschreibung" aria-label="Beschreibung" hidden></textarea><button type="button" class="msmore" id="msDescM" hidden>Mehr anzeigen</button></div></div>
-   <label class="msr" id="msProjR"><span class="msi" id="msProjI"></span><span class="msv" id="msProjV"></span><select id="msProj" aria-label="Projekt"></select></label>
+   <button type="button" class="msr" id="msProjR" aria-haspopup="dialog" aria-label="Projekt ändern"><span class="msi" id="msProjI"></span><span class="msv" id="msProjV"></span></button>
    <button type="button" class="msr" id="msDueR"><span class="msi" id="msDueI"></span><span class="msv" id="msDueV"></span></button>
    <label class="msr" id="msPrioR"><span class="msi" id="msPrioI"></span><span class="msv" id="msPrioV"></span><select id="msPrio" aria-label="Priorität"><option value="1">Priorität 1</option><option value="2">Priorität 2</option><option value="3">Priorität 3</option><option value="4">Priorität 4</option></select></label>
    <div class="msr" id="msLabR"><span class="msi"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg></span><div class="mslabs" id="msLabs"></div><input id="msLab" type="text" placeholder="Label eingeben" list="labList" autocomplete="off" autocapitalize="off" enterkeyhint="done" aria-label="Label hinzufügen" hidden></div>
@@ -272,6 +272,14 @@
 </dialog>
 <div id="mnu" class="mnu" popover role="menu"></div>
 <div id="ppk" class="ppk" popover role="dialog" aria-label="Projekt wählen"><input id="ppkQ" type="text" placeholder="Projektnamen eingeben" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="ppkL" aria-label="Projekt suchen"><ul id="ppkL" role="listbox" aria-label="Projekte und Abschnitte"></ul></div>
+<dialog id="pjs" aria-labelledby="pjsH">
+ <div class="dsh" id="pjsDrag">
+  <span class="grab" aria-hidden="true"></span>
+  <div class="dshd"><button type="button" class="rnd" id="pjsX" aria-label="Schließen" autofocus><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="dst"><h3 id="pjsH">In anderes Projekt …</h3></div><span class="vosp" aria-hidden="true"></span></div>
+  <label class="pjsq"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="pjsQ" type="search" placeholder="Suchen" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Projekt suchen"></label>
+ </div>
+ <div class="pjsc" id="pjsC"></div>
+</dialog>
 
 <dialog id="sd" aria-label="Abschnitt">
  <form id="sdf" class="pad" autocomplete="off">

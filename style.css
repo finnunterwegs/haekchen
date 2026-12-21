@@ -990,4 +990,35 @@ body[data-v=upcoming] .nbar::before{opacity:1;inset:0;-webkit-mask-image:none;ma
 }
 
 /* Kein Zoomen per Doppeltipp, Zoomen mit zwei Fingern bleibt möglich */
+/* Projekt wählen am Handy: Fenster von unten wie bei Todoist („In anderes Projekt …“) */
+#pjs{--msbg:light-dark(#f6f3ee,#151618);--card:light-dark(#fff,#222327);--cl:light-dark(#ebe8e2,#2e2f34);position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:100%;height:calc(100% - var(--st) - 10px);max-height:none;padding:0;border-radius:26px 26px 0 0;background:var(--msbg);color:var(--ink);overflow:hidden;flex-direction:column;will-change:transform;box-shadow:0 160px 0 0 var(--msbg)}
+#pjs[open]{display:flex}
+#pjs::backdrop{background:rgb(10 10 12/.3);opacity:var(--bd,1);animation:bdIn .34s ease-out;transition:opacity .22s ease-out}
+#pjs.drag::backdrop{transition:none}
+#pjs .grab{display:block;margin:0 auto 4px}
+#pjs .dsh{padding:8px 16px 12px}
+#pjs .dst h3{font-size:17px;font-weight:700}
+#pjs .rnd{background:var(--card);box-shadow:0 1px 3px rgb(0 0 0/.07),inset 0 0 0 1px var(--cl)}
+.pjsq{display:flex;align-items:center;gap:8px;height:44px;margin-top:12px;padding:0 16px;border-radius:999px;background:light-dark(#e9e5de,#2a2b30);color:var(--mute);cursor:text}
+.pjsq svg{flex:none}
+.pjsq input{flex:1;min-width:0;height:100%;border:0;padding:0;background:none;color:var(--ink);font:inherit;font-size:17px;outline:none;-webkit-appearance:none;appearance:none}
+.pjsq input::placeholder{color:var(--mute)}
+.pjsq:focus-within{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 30%,transparent)}
+.pjsc{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 16px calc(28px + var(--sb))}
+.pjsg{list-style:none;margin:0 0 22px;padding:0;background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgb(0 0 0/.03)}
+.pjsg li{position:relative}
+.pjsg li+li::before{content:"";position:absolute;top:0;right:0;left:calc(54px + var(--d,0) * 24px);height:1px;background:var(--cl);z-index:1}
+.pjsr{display:flex;align-items:center;gap:14px;width:100%;min-height:54px;margin:0;padding:6px 16px 6px calc(16px + var(--d,0) * 24px);border:0;border-radius:0;background:none;color:var(--ink);font:inherit;font-size:17px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+.pjsr:active{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.pjsr .pic{width:24px;height:24px}
+.pjsr .pic svg{width:24px;height:24px}
+.pjsr .sic{color:var(--mute)}
+.pjsn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pjsn small{color:var(--mute);font-size:14px;margin-left:8px}
+.pjsr[aria-current]{font-weight:600}
+.pjsr .ok{display:grid;color:var(--acc);flex:none}
+.pjsr .ok svg{width:22px;height:22px;stroke-width:2.6}
+.pjsm{display:flex;align-items:center;gap:10px;margin:0 4px 10px;font-size:17px;font-weight:700}
+.pjsm .av{width:28px;height:28px;font-size:13px}
+.pjse{margin:24px 4px;color:var(--mute);text-align:center;font-size:16px}
 :where(*){touch-action:manipulation}

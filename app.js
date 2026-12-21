@@ -114,7 +114,7 @@ const I = {
   chart: sv('<path d="M4 20h16"/><path d="M7.5 16v-4M12 16V7M16.5 16v-7"/>'),
   pulse: sv('<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>')
 };
-// Symbole für Projekte (wie das Flugzeug bei „Inbound“ in Todoist). Ohne Symbol zeigt ein Projekt seinen Farbpunkt.
+// Symbole für Projekte (wie in Todoist). Ohne Symbol zeigt ein Projekt seinen Farbpunkt.
 const PICO = {
   hash: ['Raute', '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>'],
   plane: ['Flugzeug', '<path transform="rotate(45 12 12)" d="M12 2.8c.9 0 1.5.9 1.5 2v4.7l7 4.2v2l-7-2.2v4.3l2 1.5v1.7L12 20l-3.5 1v-1.7l2-1.5v-4.3l-7 2.2v-2l7-4.2V4.8c0-1.1.6-2 1.5-2z"/>'],
@@ -1184,6 +1184,7 @@ function ppkPlace() {
   if (up) { ppk.style.top = 'auto'; ppk.style.bottom = (innerHeight - r.top + 6) + 'px'; } else { ppk.style.bottom = 'auto'; ppk.style.top = (r.bottom + 6) + 'px'; }
 }
 function ppkOpen(btn, t, pick) {
+  if (sheetMode()) { pjsOpen(t, pick); return; }
   PK = { btn, pick, val: (t.project && t.project !== 'inbox' && S.projects.has(t.project) ? t.project : 'inbox') + '|' + (t.parent ? '' : secOf(t)?.id || ''), items: ppkItems(t), act: -1 };
   // Im offenen Fenster einhängen, sonst ist die Liste hinter dem Fenster nicht bedienbar
   const host = btn.closest('dialog') || document.body; if (ppk.parentElement !== host) host.append(ppk);
@@ -1206,6 +1207,39 @@ ppkQ.addEventListener('keydown', e => {
 ppkL.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) ppkPick(+li.dataset.i); });
 ppkL.addEventListener('pointermove', e => { const li = e.target.closest('li[data-i]'); if (li && +li.dataset.i !== PK?.act) ppkMark(+li.dataset.i); });
 addEventListener('resize', () => { if (PK) ppkPlace(); });
+/* ---------- Projekt wählen am Handy: Fenster von unten wie bei Todoist („In anderes Projekt …“) ---------- */
+// Eingang oben in eigener Karte, darunter „Meine Projekte“ mit Unterprojekten und Abschnitten eingerückt.
+const pjs = $('#pjs'), pjsQ = $('#pjsQ'), pjsC = $('#pjsC');
+let PJ = null;
+const pjsSheet = makeSheet(pjs, { handle: $('#pjsDrag'), onHide: () => { if (pjs.contains(document.activeElement)) document.activeElement.blur(); } });
+const pjsVal = t => (t.project && t.project !== 'inbox' && S.projects.has(t.project) ? t.project : 'inbox') + '|' + (t.parent ? '' : secOf(t)?.id || '');
+function pjsOpen(t, pick) {
+  PJ = { pick, val: pjsVal(t), items: ppkItems(t) }; pjsQ.value = '';
+  pjsSheet.show(false, pjsRender); pjsC.scrollTop = 0;
+  const c = pjsC.querySelector('[aria-current]'); if (c && c.getBoundingClientRect().bottom > innerHeight - 40) c.scrollIntoView({ block: 'center' });
+}
+function pjsRender() {
+  if (!PJ) return;
+  const q = pjsQ.value.trim().toLowerCase();
+  const row = (x, d) => { const on = x.v === PJ.val; return `<li style="--d:${d}"><button type="button" class="pjsr${x.sec ? ' sec' : ''}" data-v="${esc(x.v)}"${on ? ' aria-current="true"' : ''}>${x.sec ? `<i class="pic sic">${secIco}</i>` : x.ico}<span class="pjsn">${esc(x.name)}${q && x.sec ? `<small>${esc(x.pname)}</small>` : ''}</span>${on ? `<i class="ok">${I.check}</i>` : ''}</button></li>`; };
+  if (q) {
+    const its = PJ.items.filter(x => x.name.toLowerCase().includes(q) || (x.sec && x.pname.toLowerCase().includes(q)));
+    pjsC.innerHTML = its.length ? `<ul class="pjsg">${its.map(x => row(x, 0)).join('')}</ul>` : '<p class="pjse">Kein Projekt gefunden</p>';
+    return;
+  }
+  const inb = PJ.items.filter(x => x.v.startsWith('inbox|')), rest = PJ.items.filter(x => !x.v.startsWith('inbox|'));
+  pjsC.innerHTML = `<ul class="pjsg">${inb.map(x => row(x, x.d)).join('')}</ul>`
+    + (rest.length ? `<h4 class="pjsm"><span class="av">${esc((S.email || '?')[0].toUpperCase())}</span>Meine Projekte</h4><ul class="pjsg">${rest.map(x => row(x, x.d)).join('')}</ul>` : '');
+}
+pjsQ.addEventListener('input', () => { pjsRender(); pjsC.scrollTop = 0; });
+pjsQ.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pjsQ.blur(); } });
+pjsC.addEventListener('click', e => {
+  const b = e.target.closest('.pjsr'); if (!b || !PJ) return;
+  const v = b.dataset.v, { pick, val } = PJ; pjsSheet.hide(); if (v !== val) pick(v);
+});
+$('#pjsX').addEventListener('click', () => pjsSheet.hide());
+pjs.addEventListener('cancel', e => { e.preventDefault(); pjsSheet.hide(); });
+pjs.addEventListener('close', () => { PJ = null; });
 // War die Liste beim Drücken offen, schließt der Klick sie nur (der Browser schließt sie schon beim Loslassen)
 $('#dProjB').addEventListener('pointerdown', () => { ppkWas = ppkOpenNow(); });
 $('#dProjB').addEventListener('click', e => {
@@ -3278,7 +3312,6 @@ function msFill(force) {
   const p = P(t.project), sc = t.parent ? null : secOf(t), inbox = !t.project || t.project === 'inbox';
   $('#msProjI').innerHTML = inbox ? I.inbox : sv(PICO[okIcon(p.icon) ? p.icon : 'hash'][1]); $('#msProjI').style.color = inbox ? '' : okColor(p.color);
   $('#msProjV').textContent = p.name + (sc ? ' / ' + sc.name : '');
-  if (free($('#msProj'))) $('#msProj').innerHTML = msProjOpts(t);
   // Datum
   const n = isDate(t.due) && !t.done ? diff(today(), t.due) : null;
   $('#msDueI').className = 'msi ' + (n == null ? '' : n < 0 ? 'late' : n === 0 ? 'tod' : n === 1 ? 'tom' : n < 7 ? 'week' : 'later');
@@ -3314,12 +3347,6 @@ function msFill(force) {
   $('#msMenu [data-mm="done"]').textContent = t.done ? 'Wieder öffnen' : 'Erledigen';
   $('#msMeta').textContent = [t.created ? 'Erstellt am ' + f(t.created) : '', t.done && t.doneAt ? 'Erledigt am ' + f(t.doneAt) : '', t.recur && t.lastDone ? 'Zuletzt erledigt am ' + f(t.lastDone) : ''].filter(Boolean).join(' · ');
 }
-function msProjOpts(t) {
-  const cp = t.project || 'inbox', cs = t.parent ? '' : t.section || '', ind = d => '\u00a0\u00a0\u00a0'.repeat(d);
-  const opt = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${l}</option>`;
-  const secs = (id, d) => t.parent ? '' : secsOf(S.projects.get(id)).map(x => opt(id + '|' + x.id, ind(d + 1) + '/ ' + esc(x.name), id === cp && x.id === cs)).join('');
-  return opt('inbox|', 'Eingang', cp === 'inbox' && !cs) + secs('inbox', 0) + projTree().map(([p, d]) => opt(p.id + '|', ind(d) + esc(p.name), p.id === cp && !cs) + secs(p.id, d)).join('');
-}
 function msDescView(t) {
   const v = $('#msDescV'), d = String(t.desc || '').trim();
   v.classList.toggle('ph', !d); v.innerHTML = d ? descHtml(d) : 'Beschreibung';
@@ -3354,7 +3381,7 @@ $('#msChk').onclick = () => {
   toggle(t.id); if (close) setTimeout(() => { if (ms.open && cur()?.done) msSheet.hide(); }, 380);
 };
 $('#msPar').onclick = () => { const t = cur(); if (t?.parent) openDetail(t.parent); };
-$('#msProj').addEventListener('change', e => moveTo(e.target.value));
+$('#msProjR').addEventListener('click', e => { const t = cur(); if (t) ppkOpen(e.currentTarget, t, moveTo); });
 $('#msDueR').onclick = () => { if (S.open) openDs(S.open); };
 $('#msPrio').addEventListener('change', e => upd({ prio: +e.target.value }));
 const msAddLab = () => { const i = $('#msLab'), l = i.value.replace(/^@/, '').trim().slice(0, 40), t = cur(); i.value = ''; if (l && t && !labelsOf(t).includes(l)) upd({ labels: [...labelsOf(t), l] }); };
