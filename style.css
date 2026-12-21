@@ -203,6 +203,28 @@ dialog::backdrop{background:rgb(10 10 12/.42)}
 #dSubs .del{border:0;background:none;color:var(--mute);width:32px;height:32px;border-radius:6px;display:grid;place-items:center}
 #dSubs .del:hover{color:var(--late);background:var(--soft)}
 #dSubF{display:flex;gap:8px;margin-top:8px;align-items:center}
+#dNotes{list-style:none;margin:0;padding:0}
+.note{padding:10px 0 12px;border-bottom:1px solid var(--line)}
+.nh{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--mute)}
+.nh .del{border:0;background:none;color:var(--mute);width:30px;height:30px;border-radius:6px;display:grid;place-items:center;margin-right:-6px}
+.nh .del:hover{color:var(--late);background:var(--soft)}
+.nt{font-size:15px;line-height:1.5;overflow-wrap:anywhere;margin-top:2px}
+.nt a,.tt a,.ds a{color:var(--acc-ink)}
+.nimg{display:block;margin-top:8px;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--soft);max-width:min(320px,100%);min-height:60px;min-width:120px}
+.nimg img{display:block;max-width:100%;max-height:260px;object-fit:contain}
+.nimg.nf::after{content:'Bild nicht verfügbar';display:block;padding:18px;color:var(--mute);font-size:13px}
+.nfile{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:44px;max-width:100%;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);font-size:14px;text-decoration:none}
+.nfile span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nfile i{font-style:normal;color:var(--mute);font-size:12px;margin-left:auto;padding-left:8px}
+.busy{opacity:.5;pointer-events:none}
+#dNoteF{margin-top:10px}
+#dNoteF textarea{width:100%;min-height:64px;padding:10px;resize:vertical;line-height:1.45;field-sizing:content;max-height:240px}
+.nrow{display:flex;align-items:center;gap:8px;margin-top:8px}
+.natt{cursor:pointer;font-size:14px}
+.nfn{flex:1;min-width:0;font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;overflow:hidden}
+.nfn i{font-style:normal}
+.nfn button{border:0;background:none;color:var(--mute);width:28px;height:28px;display:grid;place-items:center;border-radius:6px;flex:none}
+#dNoteGo{margin-left:auto}
 #dSubF input{flex:1}
 .fl{display:flex;flex-direction:column;gap:4px}
 .fl>span,.fl>label>span{font-size:13px;color:var(--mute)}

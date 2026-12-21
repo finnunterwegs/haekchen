@@ -91,6 +91,8 @@ const I = {
   save: sv('<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>'),
   out: sv('<path d="M14 5h4a1 1 0 011 1v12a1 1 0 01-1 1h-4M10 16l-4-4 4-4M6 12h10"/>'),
   dots: sv('<circle cx="5.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor" stroke="none"/>'),
+  note: sv('<path d="M5 5h14v10H10l-5 4z"/>'),
+  file: sv('<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>'),
   phone: sv('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>')
 };
 const todayIcon = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><text x="12" y="17.2" text-anchor="middle" font-size="9.5" font-weight="600" fill="currentColor" font-family="-apple-system,system-ui,sans-serif">${d}</text></svg>`;
@@ -117,8 +119,8 @@ const projList = () => [...S.projects.values()].sort(ord);
 const secsOf = p => Array.isArray(p?.sections) ? p.sections.filter(x => x && okId(x.id) && typeof x.name === 'string') : [];
 const secOf = t => (t.section && secsOf(S.projects.get(t.project)).find(x => x.id === t.section)) || null;
 const parOf = p => p && p.parent && p.parent !== p.id && S.projects.has(p.parent) ? p.parent : null;
-function projTree() {
-  const ps = projList(), out = [], seen = new Set();
+function projTree(withArchived) {
+  const ps = projList().filter(p => withArchived || !p.archived), out = [], seen = new Set();
   const walk = (par, d) => { for (const p of ps) if (parOf(p) === par && !seen.has(p.id)) { seen.add(p.id); out.push([p, d]); if (d < 6) walk(p.id, d + 1); } };
   walk(null, 0); for (const p of ps) if (!seen.has(p.id)) out.push([p, 0]);
   return out;
@@ -130,6 +132,103 @@ const recentQ = () => LS.get('recentQ', []).filter(x => typeof x === 'string');
 const addRecentQ = q => { q = String(q || '').trim().slice(0, 80); if (q.length < 2) return; LS.set('recentQ', [q, ...recentQ().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 8)); };
 const recentV = () => LS.get('recentV', []).filter(x => typeof x === 'string');
 const addRecentV = key => LS.set('recentV', [key, ...recentV().filter(x => x !== key)].slice(0, 12));
+
+/* ---------- Archiv ---------- */
+// Erledigte Aufgaben wandern nach zwei Tagen gebündelt ins Archiv: viele Aufgaben pro Firestore-Dokument.
+// So bleibt die live synchronisierte Liste klein, und Firebase liest beim Öffnen nur wenige Dokumente.
+const ARC = { idx: {}, idxReady: false, chunks: new Map(), tasks: new Map(), loaded: false, loading: null, failSig: null, busy: false, hold: new Set() };
+const ARC_AGE = 2 * 864e5, CHUNK_MAX = 600000;
+const DEV = LS.get('dev', null) || (() => { const d = Math.random().toString(36).slice(2, 8); LS.set('dev', d); return d; })();
+const arcRef = cid => fb.doc(fs, 'users', S.uid, 'archive', cid);
+const arcIdxRef = () => fb.doc(fs, 'users', S.uid, 'meta', 'archive');
+const arcCount = () => Object.values(ARC.idx).reduce((a, m) => a + (m.n || 0), 0);
+const arcOnly = () => [...ARC.tasks.values()].filter(t => !S.tasks.has(t.id));
+const anyTask = id => S.tasks.get(id) || ARC.tasks.get(id);
+function rebuildArc() { ARC.tasks = new Map(); for (const [cid, c] of ARC.chunks) if (ARC.idx[cid]) for (const t of c.tasks) if (t && t.id) ARC.tasks.set(t.id, t); }
+function resetArc() { Object.assign(ARC, { idx: {}, idxReady: false, chunks: new Map(), tasks: new Map(), loaded: false, loading: null, failSig: null, busy: false, hold: new Set() }); }
+async function getChunk(cid) {
+  const m = ARC.idx[cid], c = ARC.chunks.get(cid); if (c && (!m || c.at === m.at)) return c;
+  let d = null;
+  try { d = (await fb.getDocFromCache(arcRef(cid))).data(); if (m && d?.at !== m.at) d = null; } catch {}
+  if (!d) { try { d = (await fb.getDocFromServer(arcRef(cid))).data(); } catch { try { d = (await fb.getDoc(arcRef(cid))).data(); } catch {} } }
+  if (!d) return null;
+  let tasks = []; try { tasks = JSON.parse(d.data).map(normT).filter(Boolean); } catch {}
+  const out = { at: d.at, tasks }; ARC.chunks.set(cid, out); return out;
+}
+function loadArchive() {
+  if (ARC.loading) return ARC.loading;
+  const sig = JSON.stringify(ARC.idx), ids = Object.keys(ARC.idx);
+  if (ids.every(c => ARC.chunks.get(c)?.at === ARC.idx[c].at)) { if (!ARC.loaded) { rebuildArc(); ARC.loaded = true; } return Promise.resolve(); }
+  if (ARC.failSig === sig) return Promise.resolve();
+  ARC.loading = (async () => {
+    const res = await Promise.all(ids.map(c => getChunk(c).catch(() => null)));
+    for (const cid of [...ARC.chunks.keys()]) if (!ARC.idx[cid]) ARC.chunks.delete(cid);
+    rebuildArc(); ARC.loaded = true; ARC.failSig = res.some(r => !r) ? sig : null;
+  })().finally(() => { ARC.loading = null; render(); });
+  return ARC.loading;
+}
+const newAt = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
+// Schreibt geänderte Archiv-Pakete und trägt sie einzeln (merge) im Verzeichnis ein.
+function writeChunks(b, list) {
+  const patch = {};
+  for (const c of list) {
+    if (c.tasks.length) { const at = newAt(); b.set(arcRef(c.cid), { data: JSON.stringify(c.tasks), at }); patch[c.cid] = { n: c.tasks.length, at }; ARC.chunks.set(c.cid, { at, tasks: c.tasks }); ARC.idx[c.cid] = patch[c.cid]; }
+    else { b.delete(arcRef(c.cid)); patch[c.cid] = fb.deleteField(); ARC.chunks.delete(c.cid); delete ARC.idx[c.cid]; }
+  }
+  b.set(arcIdxRef(), { chunks: patch }, { merge: true });
+  rebuildArc();
+}
+// Hängt Aufgaben an das Paket dieses Geräts für diesen Monat an (andere Geräte schreiben in eigene Pakete).
+async function addToArchive(list, delLive) {
+  const mon = ymd(new Date()).slice(0, 7).replace('-', ''), base = 'c' + mon + '-' + DEV;
+  let n = 1; while (ARC.idx[base + '-' + (n + 1)]) n++;
+  let curC = null, size = 2;
+  if (ARC.idx[base + '-' + n]) { const c = await getChunk(base + '-' + n); if (c) { curC = { cid: base + '-' + n, tasks: c.tasks.slice() }; size = JSON.stringify(curC.tasks).length; } }
+  if (!S.uid) return;
+  for (let i = 0; i < list.length; i += 400) {
+    const part = list.slice(i, i + 400), b = fb.writeBatch(fs), out = [];
+    for (const t of part) {
+      const o = { ...copy(t), id: t.id }, len = JSON.stringify(o).length + 1;
+      if (!curC || (size + len > CHUNK_MAX && curC.tasks.length)) { if (curC) out.push(curC); if (curC) n++; curC = { cid: base + '-' + n, tasks: [] }; size = 2; }
+      curC.tasks = [...curC.tasks.filter(x => x.id !== o.id), o]; size += len;
+    }
+    out.push(curC); writeChunks(b, out);
+    if (delLive) { for (const t of part) { S.tasks.delete(t.id); b.delete(fb.doc(fs, 'users', S.uid, 'tasks', t.id)); } bump(); }
+    b.commit().catch(fail);
+  }
+}
+// Erledigte Bäume, die seit zwei Tagen fertig sind und nicht unter einer offenen Aufgabe hängen.
+function archivable() {
+  const cut = Date.now() - ARC_AGE, memo = new Map();
+  const ok = t => {
+    if (memo.has(t.id)) return memo.get(t.id); memo.set(t.id, false);
+    const r = !!t.done && (t.doneAt || 0) < cut && t.id !== S.open && !ARC.hold.has(t.id) && !dirty.has('tasks/' + t.id) && JSON.stringify(t).length < 200000 && kids(t.id).every(ok);
+    memo.set(t.id, r); return r;
+  };
+  return all().filter(t => { if (!ok(t)) return false; const p = t.parent && S.tasks.get(t.parent); return !p || ok(p); });
+}
+let sweepT = 0;
+const sweepSoon = () => { clearTimeout(sweepT); sweepT = setTimeout(sweep, 4000); };
+async function sweep() {
+  if (ARC.busy || QUICK || !S.loaded || !ARC.idxReady || !S.uid || !fs) return;
+  if (!archivable().length) return;
+  ARC.busy = true;
+  try { await addToArchive(archivable(), true); render(); } catch (e) { console.error(e); } finally { ARC.busy = false; }
+}
+// Holt eine archivierte Aufgabe samt ihrem ganzen Baum zurück in die Live-Liste.
+function unarchive(id) {
+  if (S.tasks.has(id)) return true; if (!ARC.tasks.has(id) || !fs) return false;
+  let root = ARC.tasks.get(id); const seen = new Set(); while (root.parent && ARC.tasks.has(root.parent) && !seen.has(root.id)) { seen.add(root.id); root = ARC.tasks.get(root.parent); }
+  const ids = new Set([root.id]); let grow = true;
+  while (grow) { grow = false; for (const t of ARC.tasks.values()) if (!ids.has(t.id) && ids.has(t.parent)) { ids.add(t.id); grow = true; } }
+  const list = [...ids].map(i => copy(ARC.tasks.get(i))).slice(0, 450), touched = [];
+  for (const [cid, c] of ARC.chunks) if (c.tasks.some(t => ids.has(t.id))) touched.push({ cid, tasks: c.tasks.filter(t => !ids.has(t.id)) });
+  const b = fb.writeBatch(fs); writeChunks(b, touched);
+  for (const t of list) { ARC.hold.add(t.id); S.tasks.set(t.id, t); b.set(fb.doc(fs, 'users', S.uid, 'tasks', t.id), strip(t)); }
+  bump(); b.commit().catch(fail); render();
+  return S.tasks.has(id);
+}
+const needsArc = () => S.view.k === 'done' || (S.view.k === 'search' && !!S.view.q);
 
 /* ---------- Firebase ---------- */
 const configured = firebaseConfig && typeof firebaseConfig.apiKey === 'string' && firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('HIER');
@@ -184,15 +283,20 @@ function connect(u) {
     unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, col), { includeMetadataChanges: true }, snap => {
       apply(col, snap);
       if (!snap.metadata.fromCache || snap.size) got[col] = true;
-      if (got.tasks && got.projects && !S.loaded) { S.loaded = true; clearTimeout(timer); banner(''); }
+      if (got.tasks && got.projects && !S.loaded) { S.loaded = true; clearTimeout(timer); banner(''); sweepSoon(); }
       render();
     }, e => { clearTimeout(timer); S.loaded = true; fail(e); render(); }));
   }
+  unsubs.push(fb.onSnapshot(arcIdxRef(), snap => {
+    const d = snap.data(); ARC.idx = d && d.chunks && typeof d.chunks === 'object' ? d.chunks : {}; ARC.idxReady = true;
+    if (ARC.loaded || needsArc()) loadArchive(); else rebuildArc();
+    render(); sweepSoon();
+  }, e => { ARC.idxReady = true; console.error(e); }));
   render();
 }
 function disconnect() {
   for (const k of [...dirty]) flush(k);
-  unsubs.forEach(f => f()); unsubs = [];
+  unsubs.forEach(f => f()); unsubs = []; resetArc();
   S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); bump();
   if ($('#dd').open) $('#dd').close();
 }
@@ -316,8 +420,9 @@ function row(t, o = {}) {
   if (isDate(t.due) && !o.noDate) meta.push(`<span class="due ${dc}">${I.cal}${esc(dueLabel(t.due))}${t.time ? ' ' + esc(t.time) : ''}${t.recur ? I.rep : ''}</span>`);
   else if (o.noDate && (t.time || t.recur)) meta.push(`<span class="due">${t.time ? I.clock + esc(t.time) : ''}${t.recur ? I.rep + esc(recText(t.recur, t.due)) : ''}</span>`);
   if (ks.length) meta.push(`<span title="Unteraufgaben">${I.sub}${kd}/${ks.length}</span>`);
-  if (o.par && t.parent && S.tasks.has(t.parent)) meta.push(`<span>${I.sub}${esc(S.tasks.get(t.parent).title)}</span>`);
+  if (o.par && t.parent && anyTask(t.parent)) meta.push(`<span>${I.sub}${esc(anyTask(t.parent).title)}</span>`);
   for (const l of labelsOf(t)) meta.push(`<span>${I.tag}${esc(l)}</span>`);
+  const nn = notesOf(t).length; if (nn) meta.push(`<span title="Kommentare">${I.note}${nn}</span>`);
   if (o.proj) { const p = P(t.project), sc = secOf(t); meta.push(`<span class="pj"><i class="dot" style="background:${okColor(p.color)}"></i>${esc(p.name)}${sc ? ' / ' + esc(sc.name) : ''}</span>`); }
   const fold = o.fold ? `<button class="fold" type="button" data-act="fold" aria-expanded="${o.fold === 2}" aria-label="Unteraufgaben ${o.fold === 2 ? 'einklappen' : 'ausklappen'}">${I.chev}</button>` : '';
   return `<li class="task${t.done ? ' done' : ''}${o.depth ? ' child' : ''}" data-id="${esc(t.id)}"${o.depth ? ` style="--d:${o.depth}"` : ''}><button class="chk p${prioOf(t)}" type="button" data-act="toggle" aria-label="${t.done ? 'Wieder öffnen' : 'Erledigen'}: ${esc(t.title)}">${I.check}</button><div class="tb" data-act="open" role="button" tabindex="0"><div class="tt">${md(t.title || 'Ohne Titel')}</div>${t.desc ? `<div class="ds">${md(String(t.desc).split('\n').find(l => l.trim()) || '')}</div>` : ''}${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div>${fold}</li>`;
@@ -398,7 +503,8 @@ function renderMain() {
     } else {
       const q = v.q.toLowerCase(), m = t => (String(t.title) + ' ' + (t.desc || '') + ' ' + labelsOf(t).join(' ')).toLowerCase().includes(q);
       const ps = projTree().filter(([p]) => String(p.name).toLowerCase().includes(q) || secsOf(p).some(x => x.name.toLowerCase().includes(q)));
-      const a = opn().filter(m).sort(byDue), b = all().filter(t => t.done && m(t)).sort((x, y) => (y.doneAt || 0) - (x.doneAt || 0)).slice(0, 30);
+      loadArchive();
+      const a = opn().filter(m).sort(byDue), b = [...all().filter(t => t.done), ...arcOnly()].filter(m).sort((x, y) => (y.doneAt || 0) - (x.doneAt || 0)).slice(0, 50);
       h = (ps.length ? `<section class="grp"><h2>Projekte <b>${ps.length}</b></h2><ul>${ps.map(([p]) => projLi(p, q)).join('')}</ul></section>` : '') + (a.length ? grp('Aufgaben', a, { proj: 1, par: 1 }) : '') + (b.length ? grp('Erledigt', b, { proj: 1 }) : '');
       if (!h) h = empty('Keine Treffer', 'Versuch es mit einem anderen Wort.');
     }
@@ -414,14 +520,17 @@ function renderMain() {
     const act = (a, ic, l) => `<li><button class="nv" type="button" data-act="${a}">${ic}<span>${l}</span></button></li>`;
     h += `<section class="grp"><h2>Konto</h2><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}${act('out', I.out, 'Abmelden')}</ul><p class="bfoot"><span id="bsync"></span><br>${esc(S.email || '')}</p></section>`;
   } else if (v.k === 'done') {
-    title = 'Erledigt';
-    const ds = all().filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)); sub = ds.length ? ds.length + ' erledigt' : '';
-    tools = ds.some(t => (t.doneAt || 0) < Date.now() - 30 * 864e5) ? `<button class="btn" type="button" id="purge">${I.trash}Älter als 30 Tage löschen</button>` : '';
-    tk = 'done' + (tools ? '1' : '0');
-    if (!ds.length) h = empty('Noch nichts erledigt', 'Abgehakte Aufgaben landen hier. Du kannst sie jederzeit wieder öffnen.');
+    title = 'Erledigt'; loadArchive();
+    const pf = S.doneProj && (S.doneProj === 'inbox' || S.projects.has(S.doneProj)) ? S.doneProj : '', inP = pf ? (pf === 'inbox' ? new Set(['inbox']) : subProjs(pf)) : null;
+    const ds = [...all().filter(t => t.done), ...arcOnly()].filter(t => !inP || inP.has(t.project || 'inbox') || (pf === 'inbox' && isInbox(t))).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+    const busy = !!ARC.loading || !ARC.idxReady; sub = ds.length ? ds.length.toLocaleString('de-DE') + ' erledigt' + (busy ? ' …' : '') : '';
+    tools = `<select id="doneProj" aria-label="Projekt filtern"><option value="">Alle Projekte</option><option value="inbox"${pf === 'inbox' ? ' selected' : ''}>Eingang</option>${projTree(true).map(([p, d]) => `<option value="${esc(p.id)}"${p.id === pf ? ' selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}${p.archived ? ' (archiviert)' : ''}</option>`).join('')}</select>`;
+    tk = 'done:' + pf + ':' + S.projects.size;
+    if (!ds.length) h = busy ? '<p class="loading">Lade erledigte Aufgaben …</p>' : empty('Noch nichts erledigt', 'Abgehakte Aufgaben landen hier. Du kannst sie jederzeit wieder öffnen.');
     else {
       const by = new Map(); for (const t of ds.slice(0, S.doneLimit)) { const k = t.doneAt ? ymd(new Date(t.doneAt)) : '0'; if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
-      for (const [k, ts] of by) h += grp(k === '0' ? 'Ohne Datum' : diff(today(), k) === 0 ? 'Heute' : diff(today(), k) === -1 ? 'Gestern' : WD[pd(k).getDay()] + ' · ' + short(k), ts, { proj: 1 });
+      for (const [k, ts] of by) h += grp(k === '0' ? 'Ohne Datum' : diff(today(), k) === 0 ? 'Heute' : diff(today(), k) === -1 ? 'Gestern' : WD[pd(k).getDay()] + ' · ' + short(k) + (k.slice(0, 4) !== today().slice(0, 4) ? ' ' + k.slice(0, 4) : ''), ts, { proj: 1, par: 1 });
+      if (busy) h += '<p class="loading">Lade ältere erledigte Aufgaben …</p>';
       if (ds.length > S.doneLimit) h += `<button class="btn more" type="button" data-act="more">Mehr anzeigen</button>`;
     }
   }
@@ -490,7 +599,7 @@ function toggle(id) {
     toast('Erledigt', undoOf(before));
   }, li && !reduce ? 240 : 0);
 }
-function delTask(id) { const t = S.tasks.get(id); if (!t) return; const list = [t, ...descOf(id)].map(copy); for (const o of list) remove('tasks', o.id); toast('Aufgabe gelöscht', undoOf(list)); }
+function delTask(id) { const t = S.tasks.get(id); if (!t) return; const list = [t, ...descOf(id)].map(copy); for (const o of list) remove('tasks', o.id); toast('Aufgabe gelöscht', undoOf(list)); gcFiles(list.flatMap(o => notesOf(o).map(n => n.file).filter(Boolean))); }
 function resched() { const t0 = today(), late = opn().filter(t => isDate(t.due) && t.due < t0); if (!late.length) return; const before = late.map(copy); for (const t of late) put('tasks', { ...t, due: t0 }); toast(late.length + (late.length === 1 ? ' Aufgabe' : ' Aufgaben') + ' auf heute verschoben', undoOf(before)); }
 const newTask = f => ({ id: uid(), title: '', desc: '', project: 'inbox', section: null, prio: 4, due: null, time: null, recur: null, labels: [], done: false, doneAt: null, parent: null, order: Date.now(), created: Date.now(), ...f });
 function createProject(name, color, x) { const p = { id: 'p' + uid(), name: String(name).trim().slice(0, 60) || 'Projekt', color: okColor(color || PAL[S.projects.size % PAL.length][0]), order: Date.now(), parent: null, sections: [], ...(x || {}) }; put('projects', p); return p; }
@@ -512,11 +621,12 @@ $('#list').addEventListener('click', e => {
   if (act === 'inst') { $('#instBtn').click(); return; }
   if (act === 'out') { $('#outBtn').click(); return; }
   if (act === 'sfold') { LS.set('fold.s.' + a.dataset.sid, a.getAttribute('aria-expanded') === 'true'); renderMain(); return; }
+  if ((act === 'toggle' || act === 'open') && id && !S.tasks.has(id) && !unarchive(id)) return;
   if (act === 'toggle') toggle(id); else if (act === 'open') openDetail(id);
   else if (act === 'add') { let d = {}; try { d = JSON.parse(a.dataset.def || '{}'); } catch {} openQA(d); }
   else if (act === 'resched') resched(); else if (act === 'more') { S.doneLimit += 200; renderMain(); }
 });
-$('#list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tb')) { e.preventDefault(); openDetail(e.target.closest('[data-id]').dataset.id); } });
+$('#list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tb')) { e.preventDefault(); const id = e.target.closest('[data-id]').dataset.id; if (S.tasks.has(id) || unarchive(id)) openDetail(id); } });
 $('#tools').addEventListener('input', e => { if (e.target.id === 'mq') { S.view = { k: 'search', q: e.target.value.trim() }; renderMain(); } });
 $('#tools').addEventListener('keydown', e => { if (e.target.id !== 'mq') return; if (e.key === 'Enter') { addRecentQ(e.target.value); e.target.blur(); } if (e.key === 'Escape') { e.target.value = ''; S.view = { k: 'search', q: '' }; renderMain(); } });
 $('#tabs').addEventListener('click', e => {
@@ -526,10 +636,9 @@ $('#tabs').addEventListener('click', e => {
   go({ k });
 });
 $('#back').onclick = () => go({ k: 'browse' });
-$('#tools').addEventListener('change', e => { if (e.target.id === 'sortSel') { LS.set('sort.' + sortKey(), e.target.value); renderMain(); } });
+$('#tools').addEventListener('change', e => { if (e.target.id === 'sortSel') { LS.set('sort.' + sortKey(), e.target.value); renderMain(); } if (e.target.id === 'doneProj') { S.doneProj = e.target.value; S.doneLimit = 100; renderMain(); } });
 $('#tools').addEventListener('click', async e => {
   if (e.target.closest('#editProj')) openProj(S.view.id);
-  if (e.target.closest('#purge')) { const old = all().filter(t => t.done && (t.doneAt || 0) < Date.now() - 30 * 864e5); if (await ask(old.length + (old.length === 1 ? ' erledigte Aufgabe' : ' erledigte Aufgaben') + ' endgültig löschen?')) for (const t of old) remove('tasks', t.id); }
 });
 $('#side').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; const k = b.dataset.go; go(k === 'proj' || k === 'label' ? { k, id: b.dataset.id } : { k }); });
 $('#menuBtn').onclick = () => document.body.classList.add('nav');
@@ -607,6 +716,7 @@ function fillDetail(force) {
   $('#dSubs').innerHTML = kids(t.id).sort(ord).map(k => `<li class="task${k.done ? ' done' : ''}" data-id="${esc(k.id)}"><button class="chk p${prioOf(k)}" type="button" data-sub="toggle" aria-label="Erledigen: ${esc(k.title)}">${I.check}</button><div class="tb" role="button" tabindex="0" data-sub="open"><div class="tt">${esc(k.title)}</div>${isDate(k.due) ? `<div class="meta"><span>${I.cal}${esc(dueLabel(k.due))}</span></div>` : ''}</div><button class="del" type="button" data-sub="del" aria-label="Unteraufgabe löschen">${I.x}</button></li>`).join('');
   $('#dLabs').innerHTML = labelsOf(t).map(l => `<button type="button" data-lab="${esc(l)}" aria-label="Label ${esc(l)} entfernen">${esc(l)}${I.x}</button>`).join('');
   const f = ms => { const d = new Date(ms); return d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); };
+  fillNotes(t);
   $('#dMeta').textContent = [t.created ? 'Erstellt am ' + f(t.created) : '', t.done && t.doneAt ? 'Erledigt am ' + f(t.doneAt) : '', t.recur && t.lastDone ? 'Zuletzt erledigt am ' + f(t.lastDone) : ''].filter(Boolean).join(' · ');
 }
 const upd = (f, later) => { const t = cur(); if (t) put('tasks', { ...t, ...f }, later); };
@@ -636,6 +746,104 @@ $('#dDel').onclick = () => { const t = cur(); if (!t) return; const id = t.id; d
 $('#dClose').onclick = () => dd.close();
 dd.addEventListener('click', e => { if (e.target === dd) dd.close(); });
 dd.addEventListener('close', () => { if (S.open) flush('tasks/' + S.open); S.open = null; });
+
+/* ---------- Kommentare & Anhänge ---------- */
+const PART = 690000, MAXFILE = 20e6, fileCache = new Map();
+const httpsUrl = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null;
+function normNotes(a) {
+  if (!Array.isArray(a)) return [];
+  return a.filter(n => n && okId(n.id)).slice(0, 300).map(n => {
+    const o = { id: n.id, text: typeof n.text === 'string' ? n.text.slice(0, 15000) : '', at: typeof n.at === 'number' ? n.at : Date.now() };
+    const f = n.file;
+    if (f && (okId(f.id) || httpsUrl(f.url))) o.file = { ...(okId(f.id) ? { id: f.id, n: Number.isInteger(f.n) && f.n > 0 && f.n < 60 ? f.n : 1 } : {}), ...(httpsUrl(f.url) ? { url: f.url } : {}), name: String(f.name || 'Datei').slice(0, 200), type: String(f.type || '').slice(0, 100), size: typeof f.size === 'number' ? f.size : 0 };
+    return o;
+  }).filter(n => n.text || n.file);
+}
+const notesOf = t => Array.isArray(t?.notes) ? t.notes.filter(n => n && okId(n.id) && (n.text || n.file)) : [];
+const isImg = f => /^image\/(jpeg|png|gif|webp|heic|heif|avif)$/i.test(f?.type || '') || /\.(jpe?g|png|gif|webp|heic|avif)$/i.test(f?.name || '');
+const sizeTxt = b => !b ? '' : b >= 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const fmtAt = ms => { const d = new Date(ms), now = new Date(); return d.getDate() + '. ' + MON[d.getMonth()] + (d.getFullYear() !== now.getFullYear() ? ' ' + d.getFullYear() : '') + ', ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const b64 = buf => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+const fileRef = (id, i) => fb.doc(fs, 'users', S.uid, 'files', i ? id + '.' + i : id);
+async function shrink(file) {
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) || file.size < 900000) return file;
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+  } catch { return file; }
+}
+// Speichert eine Datei in Teilen von je 690 KB als Firestore-Dokumente (kein Firebase Storage nötig).
+function storeFile(bytes, meta) {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), n = Math.max(1, Math.ceil(u.length / PART)), id = 'f' + uid();
+  for (let i = 0; i < n; i++) { const d = b64(u.subarray(i * PART, (i + 1) * PART)); fb.setDoc(fileRef(id, i), i ? { d } : { d, n, name: meta.name, type: meta.type, size: u.length, task: meta.task || null }).catch(fail); }
+  fileCache.set(id, Promise.resolve(URL.createObjectURL(new Blob([u], { type: meta.type || 'application/octet-stream' }))));
+  return { id, n, name: String(meta.name || 'Datei').slice(0, 200), type: String(meta.type || '').slice(0, 100), size: u.length };
+}
+function loadFile(f) {
+  if (!f?.id) return Promise.resolve(httpsUrl(f?.url));
+  if (fileCache.has(f.id)) return fileCache.get(f.id);
+  const p = (async () => {
+    const first = (await fb.getDoc(fileRef(f.id, 0))).data(); if (!first) throw new Error('Datei fehlt');
+    const parts = [unb64(first.d)];
+    for (let i = 1; i < (first.n || 1); i++) { const d = (await fb.getDoc(fileRef(f.id, i))).data(); if (!d) throw new Error('Datei unvollständig'); parts.push(unb64(d.d)); }
+    return URL.createObjectURL(new Blob(parts, { type: first.type || f.type || 'application/octet-stream' }));
+  })();
+  fileCache.set(f.id, p); p.catch(() => fileCache.delete(f.id));
+  return p;
+}
+const fileUsed = id => all().some(t => notesOf(t).some(n => n.file?.id === id)) || [...ARC.tasks.values()].some(t => notesOf(t).some(n => n.file?.id === id));
+function gcFiles(files) {
+  const fs0 = files.filter(f => f?.id); if (!fs0.length) return;
+  setTimeout(() => { if (!fs || !S.uid) return; for (const f of fs0) if (!fileUsed(f.id)) for (let i = 0; i < (f.n || 1); i++) fb.deleteDoc(fileRef(f.id, i)).catch(() => {}); }, 9000);
+}
+const fileHtml = f => isImg(f) ? `<button class="nimg" type="button" data-note="file" aria-label="Bild ${esc(f.name)} öffnen"><img alt="${esc(f.name)}" data-fimg></button>` : `<button class="nfile" type="button" data-note="file">${I.file}<span>${esc(f.name)}</span><i>${esc(sizeTxt(f.size))}</i></button>`;
+const noteLi = n => `<li class="note" data-nid="${esc(n.id)}"><div class="nh"><span>${esc(fmtAt(n.at))}</span><button class="del" type="button" data-note="del" aria-label="Kommentar löschen" title="Kommentar löschen">${I.x}</button></div>${n.text ? `<div class="nt">${md(n.text).replace(/\n/g, '<br>')}</div>` : ''}${n.file ? fileHtml(n.file) : ''}</li>`;
+function fillNotes(t) {
+  const ns = notesOf(t), L = $('#dNotes'), key = t.id + ':' + ns.map(n => n.id + (n.text || '').length).join(',');
+  $('#dNotesH').textContent = ns.length ? 'Kommentare · ' + ns.length : 'Kommentare';
+  if (L.dataset.k === key) return; L.dataset.k = key;
+  L.innerHTML = ns.map(noteLi).join('');
+  for (const n of ns) if (n.file && isImg(n.file) && (n.file.size || 0) < 8e6) {
+    const img = L.querySelector(`[data-nid="${CSS.escape(n.id)}"] img`);
+    loadFile(n.file).then(u => { if (u && img.isConnected) img.src = u; else img.closest('.nimg')?.classList.add('nf'); }).catch(() => img.closest('.nimg')?.classList.add('nf'));
+  }
+}
+let pendFile = null;
+const showPend = () => { $('#dFileName').innerHTML = pendFile ? `${esc(pendFile.name)} <i>${esc(sizeTxt(pendFile.size))}</i><button type="button" id="dFileX" aria-label="Anhang entfernen">${I.x}</button>` : ''; };
+$('#dFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const s = await shrink(f); if (s.size > MAXFILE) { toast('Die Datei ist zu groß. Höchstens 20 MB.'); return; }
+  pendFile = s; showPend(); $('#dNoteIn').focus();
+};
+$('#dFileName').addEventListener('click', e => { if (e.target.closest('#dFileX')) { pendFile = null; showPend(); } });
+$('#dNoteF').addEventListener('submit', async e => {
+  e.preventDefault(); const t = cur(), inp = $('#dNoteIn'), text = inp.value.trim().slice(0, 15000); if (!t || (!text && !pendFile)) return;
+  const n = { id: 'n' + uid(), text, at: Date.now() };
+  if (pendFile) { const f = pendFile; pendFile = null; showPend(); n.file = storeFile(await f.arrayBuffer(), { name: f.name, type: f.type, task: t.id }); }
+  put('tasks', { ...cur(), notes: [...notesOf(cur()), n] }); inp.value = '';
+  requestAnimationFrame(() => $('#dNotes').lastElementChild?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }));
+});
+$('#dNoteIn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#dNoteF').requestSubmit(); } });
+$('#dNotes').addEventListener('click', async e => {
+  const a = e.target.closest('[data-note]'), li = e.target.closest('[data-nid]'), t = cur(); if (!a || !li || !t) return;
+  const n = notesOf(t).find(x => x.id === li.dataset.nid); if (!n) return;
+  if (a.dataset.note === 'del') {
+    const before = copy(t); put('tasks', { ...t, notes: notesOf(t).filter(x => x.id !== n.id) });
+    toast('Kommentar gelöscht', undoOf([before])); if (n.file) gcFiles([n.file]); return;
+  }
+  if (a.dataset.note === 'file' && n.file) {
+    a.classList.add('busy');
+    try {
+      const u = await loadFile(n.file); if (!u) throw 0;
+      const l = document.createElement('a'); l.href = u; l.target = '_blank'; l.rel = 'noopener';
+      if (!isImg(n.file) && n.file.id) l.download = n.file.name; document.body.append(l); l.click(); l.remove();
+    } catch { toast('Der Anhang lässt sich gerade nicht laden.'); }
+    a.classList.remove('busy');
+  }
+});
 
 /* ---------- Projekte ---------- */
 const pdlg = $('#pdlg'); let pEdit = null;
@@ -708,7 +916,7 @@ async function delSec(pid, sid) {
   }
   const pBefore = copy(p), tBefore = ts.map(copy);
   setSecs(p, secsOf(p).filter(x => x.id !== sid));
-  if (mode === 'all') for (const t of ts) remove('tasks', t.id); else for (const t of ts) put('tasks', { ...t, section: null });
+  if (mode === 'all') { for (const t of ts) remove('tasks', t.id); gcFiles(ts.flatMap(o => notesOf(o).map(n => n.file).filter(Boolean))); } else for (const t of ts) put('tasks', { ...t, section: null });
   toolsKey = ''; renderMain();
   toast(mode === 'all' && ts.length ? 'Abschnitt und ' + (ts.length === 1 ? '1 Aufgabe' : ts.length + ' Aufgaben') + ' gelöscht' : 'Abschnitt gelöscht', { label: 'Rückgängig', fn: () => { put('projects', pBefore); for (const o of tBefore) put('tasks', o); toolsKey = ''; renderMain(); } });
 }
@@ -719,32 +927,37 @@ function ask(msg, ok) { return new Promise(res => { $('#cfMsg').textContent = ms
 
 /* ---------- Sicherung ---------- */
 const bk = $('#bk');
-const exportJSON = () => JSON.stringify({ app: 'haekchen', version: 1, exported: new Date().toISOString(), projects: projList().map(copy), tasks: all().map(copy) }, null, 1);
+const exportJSON = async () => { await loadArchive(); return JSON.stringify({ app: 'haekchen', version: 1, exported: new Date().toISOString(), projects: projList().map(copy), tasks: [...all(), ...arcOnly()].map(copy) }, null, 1); };
 $('#bkBtn').onclick = () => { $('#bkMsg').textContent = ''; $('#bkIn').value = ''; $('#bkFile').value = ''; document.body.classList.remove('nav'); bk.showModal(); };
 $('#bkClose').onclick = () => bk.close();
-$('#bkDl').onclick = () => {
-  const url = URL.createObjectURL(new Blob([exportJSON()], { type: 'application/json' }));
+$('#bkDl').onclick = async () => {
+  const url = URL.createObjectURL(new Blob([await exportJSON()], { type: 'application/json' }));
   const a = document.createElement('a'); a.href = url; a.download = 'haekchen-sicherung-' + today() + '.json'; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 };
-$('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(exportJSON()); $('#bkMsg').textContent = 'In die Zwischenablage kopiert.'; } catch { $('#bkMsg').textContent = 'Kopieren hat nicht geklappt. Nimm den Download.'; } };
+$('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(await exportJSON()); $('#bkMsg').textContent = 'In die Zwischenablage kopiert.'; } catch { $('#bkMsg').textContent = 'Kopieren hat nicht geklappt. Nimm den Download.'; } };
 $('#bkFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#bkIn').value = await f.text(); };
 function normT(o) {
   if (!o || typeof o.title !== 'string' || !o.title.trim()) return null;
-  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null };
+  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, notes: normNotes(o.notes) };
 }
 function normP(o) {
   if (!o || typeof o.name !== 'string' || !o.name.trim() || !okId(o.id)) return null;
   const sections = Array.isArray(o.sections) ? o.sections.filter(x => x && okId(x.id) && typeof x.name === 'string' && x.name.trim()).slice(0, 100).map(x => ({ id: x.id, name: x.name.trim().slice(0, 60) })) : [];
-  return { id: o.id, name: o.name.trim().slice(0, 60), color: okColor(o.color), order: typeof o.order === 'number' ? o.order : Date.now(), parent: okId(o.parent) && o.parent !== o.id ? o.parent : null, sections };
+  return { id: o.id, name: o.name.trim().slice(0, 60), color: okColor(o.color), order: typeof o.order === 'number' ? o.order : Date.now(), parent: okId(o.parent) && o.parent !== o.id ? o.parent : null, sections, ...(o.archived ? { archived: true } : {}), ...(typeof o.desc === 'string' && o.desc.trim() ? { desc: o.desc.slice(0, 5000) } : {}) };
 }
 $('#bkGo').onclick = async () => {
   const m = $('#bkMsg'); let d; try { d = JSON.parse($('#bkIn').value); } catch { m.textContent = 'Das ist kein gültiges JSON.'; return; }
   const ps = (Array.isArray(d?.projects) ? d.projects : []).map(normP).filter(Boolean), ts = (Array.isArray(d?.tasks) ? d.tasks : []).map(normT).filter(Boolean);
   if (!ps.length && !ts.length) { m.textContent = 'Keine Projekte oder Aufgaben gefunden.'; return; }
-  const items = [...ps.map(o => ['projects', o]), ...ts.map(o => ['tasks', o])];
+  // Lange Erledigtes kommt direkt ins Archiv, der Rest in die Live-Liste.
+  const cut = Date.now() - ARC_AGE, byId = new Map(ts.map(t => [t.id, t])), memo = new Map();
+  const old = t => { if (memo.has(t.id)) return memo.get(t.id); memo.set(t.id, false); const r = t.done && (t.doneAt || 0) < cut && (!t.parent || !byId.has(t.parent) || old(byId.get(t.parent))); memo.set(t.id, r); return r; };
+  const toArc = ts.filter(t => old(t) && !S.tasks.has(t.id)), arcIds = new Set(toArc.map(t => t.id)), live = ts.filter(t => !arcIds.has(t.id));
+  const items = [...ps.map(o => ['projects', o]), ...live.map(o => ['tasks', o])];
   m.textContent = 'Importiere …';
   try {
+    if (toArc.length) { await loadArchive(); await addToArchive(toArc.filter(t => !ARC.tasks.has(t.id) || JSON.stringify(ARC.tasks.get(t.id)) !== JSON.stringify(t)), false); }
     for (let i = 0; i < items.length; i += 400) {
       const b = fb.writeBatch(fs);
       for (const [col, o] of items.slice(i, i + 400)) { mapOf(col).set(o.id, o); bump(); b.set(fb.doc(fs, 'users', S.uid, col, o.id), strip(o)); }
