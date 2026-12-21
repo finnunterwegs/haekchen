@@ -752,7 +752,7 @@ body[data-lay=board] .wrap,body[data-lay=cal] .wrap{max-width:1180px}
 .bcol h2 .bct{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .bcol h2 .smenu{margin-left:auto}
 .bcol ul{display:grid;gap:8px;margin:0;padding:0}
-.bcol li.task{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 10px 10px 12px;box-shadow:0 1px 2px rgb(0 0 0/.04);touch-action:auto}
+.bcol li.task{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 10px 10px 12px;box-shadow:0 1px 2px rgb(0 0 0/.04);touch-action:manipulation}
 .bcol li.task:hover{box-shadow:0 2px 8px rgb(0 0 0/.08)}
 .bcol .addl{padding:0 6px;min-height:40px;border-radius:8px}
 .bcol .addl:hover{background:var(--soft)}
@@ -988,3 +988,6 @@ body[data-v=upcoming] .nbar::before{opacity:1;inset:0;-webkit-mask-image:none;ma
  #pcd{width:100%;max-width:100%;margin:auto 0 0;border-radius:18px 18px 0 0;max-height:88%;padding-bottom:var(--sb)}
  .stv{font-size:26px}
 }
+
+/* Kein Zoomen per Doppeltipp, Zoomen mit zwei Fingern bleibt möglich */
+:where(*){touch-action:manipulation}
