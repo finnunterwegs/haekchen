@@ -381,24 +381,36 @@ try { if (sessionStorage.getItem('hk.ptr')) { sessionStorage.removeItem('hk.ptr'
 <dialog id="shr" aria-labelledby="shrH">
  <div class="pad">
   <h3 id="shrH">Aus anderen Apps hinzufügen</h3>
-  <p>Mit einem Kurzbefehl schickst du Links und Texte aus Safari, Mail oder Notizen über das Teilen-Menü an Häkchen. Die Schnelleingabe öffnet sich dann schon ausgefüllt.</p>
-  <h4>iPhone und iPad: Kurzbefehl anlegen</h4>
+  <p>Mit einem Kurzbefehl teilst du Links und Texte aus Safari, YouTube, Mail oder Notizen direkt an Häkchen. Sie landen im Eingang, ohne dass sich etwas öffnet.</p>
+  <h4>1. Einmalig: Firebase-Regel ergänzen</h4>
+  <p>Sie erlaubt dem Kurzbefehl, mit deinem geheimen Schlüssel etwas in deinen Eingang zu legen. Lesen kann er nichts.</p>
   <ol>
-   <li>Die App „Kurzbefehle“ öffnen und auf <b>+</b> tippen.</li>
-   <li>Oben auf den Namen tippen, „Umbenennen“ wählen und <b>Zu Häkchen</b> eintragen.</li>
-   <li>Auf das <b>ⓘ</b> tippen und <b>Im Share-Sheet anzeigen</b> einschalten.</li>
-   <li>Oben im Kurzbefehl bei „Wenn keine Eingabe vorhanden ist“ <b>Nach Text fragen</b> wählen. Dann klappt er auch per Siri und vom Home-Bildschirm.</li>
-   <li>Die Aktion <b>URL codieren</b> hinzufügen. Sie bekommt die Kurzbefehleingabe.</li>
-   <li>Die Aktion <b>Text</b> hinzufügen. Diese Adresse eintragen und direkt dahinter die Variable <b>URL-codierter Text</b> einsetzen:
-    <div class="cpy"><code id="shrUrl"></code><button type="button" class="btn" id="shrCopy">Kopieren</button></div></li>
-   <li>Die Aktion <b>URLs öffnen</b> hinzufügen. Fertig.</li>
+   <li><a id="shrFb" href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase-Regeln öffnen</a> (Firestore → Regeln).</li>
+   <li>Den ganzen Text im Editor durch die neuen Regeln ersetzen: <button type="button" class="btn sm" id="shrRules">Regeln kopieren</button></li>
+   <li>Auf <b>Veröffentlichen</b> tippen.</li>
   </ol>
-  <p class="hint">Der Kurzbefehl öffnet Häkchen in Safari. Melde dich dort einmal an. Mit „Hey Siri, Zu Häkchen“ kannst du Aufgaben auch diktieren.</p>
+  <div class="shrchk"><button type="button" class="btn" id="shrCheck">Verbindung prüfen</button><span id="shrSt" class="hint" role="status"></span></div>
+  <h4>2. iPhone und iPad: Kurzbefehl anlegen</h4>
+  <ol>
+   <li>Die App „Kurzbefehle“ öffnen, auf <b>+</b> tippen und den Kurzbefehl <b>Zu Häkchen</b> nennen.</li>
+   <li>Auf <b>ⓘ</b> tippen und <b>Im Share-Sheet anzeigen</b> einschalten.</li>
+   <li>Die Aktion <b>Inhalte von URL abrufen</b> hinzufügen. Als URL diese Adresse einsetzen:
+    <div class="cpy"><code id="shrUrl"></code><button type="button" class="btn" data-cpy="shrUrl">Kopieren</button></div></li>
+   <li>In der Aktion auf den Pfeil tippen. <b>Methode</b>: <b>POST</b>. <b>Anfragetext</b>: <b>JSON</b>.</li>
+   <li><b>Neues Feld hinzufügen</b> → <b>Wörterbuch</b>, Schlüssel <code class="k">fields</code>. Darin zwei Felder:
+    <ul>
+     <li><b>Wörterbuch</b> mit Schlüssel <code class="k">k</code>. Darin ein <b>Text</b>-Feld mit Schlüssel <code class="k">stringValue</code> und deinem geheimen Schlüssel als Wert:
+      <div class="cpy"><code id="shrKey"></code><button type="button" class="btn" data-cpy="shrKey">Kopieren</button></div></li>
+     <li><b>Wörterbuch</b> mit Schlüssel <code class="k">t</code>. Darin ein <b>Text</b>-Feld mit Schlüssel <code class="k">stringValue</code> und der Variable <b>Kurzbefehleingabe</b> als Wert.</li>
+    </ul></li>
+   <li>Optional: die Aktion <b>Mitteilung anzeigen</b> mit „In Häkchen abgelegt“.</li>
+  </ol>
+  <p class="hint">Teilen → <b>Zu Häkchen</b>. Der Eintrag erscheint im Eingang, sobald Häkchen auf einem deiner Geräte offen ist (auf dem Mac reicht die Menüleisten-App). Wenn der Schlüssel in falsche Hände gerät: <button type="button" class="lnk" id="shrNew">Neuen Schlüssel erzeugen</button> und im Kurzbefehl ersetzen.</p>
   <h4>Android</h4>
   <p>Installiere Häkchen in Chrome als App. Danach steht es direkt im Teilen-Menü.</p>
   <h4>Mac</h4>
   <p>In der Menüleisten-App öffnet dein Tastenkürzel die Schnelleingabe.</p>
-  <div class="row"><a class="btn" id="shrTest" href="./">Ausprobieren</a><button type="button" class="pri" id="shrClose">Fertig</button></div>
+  <div class="row"><button type="button" class="pri" id="shrClose">Fertig</button></div>
  </div>
 </dialog>
 

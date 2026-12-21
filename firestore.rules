@@ -5,5 +5,15 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Teilen per Kurzbefehl: In die Ablage darf auch ohne Anmeldung etwas gelegt werden,
+    // aber nur mit dem geheimen Schlüssel, den Häkchen unter users/<ID>/meta/share speichert.
+    // Lesen, ändern oder löschen kann der Kurzbefehl nichts.
+    match /users/{uid}/inbox/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['k', 't'])
+        && request.resource.data.k is string && request.resource.data.k.size() >= 24
+        && request.resource.data.t is string && request.resource.data.t.size() > 0
+        && request.resource.data.t.size() <= 20000
+        && request.resource.data.k == get(/databases/$(database)/documents/users/$(uid)/meta/share).data.k;
+    }
   }
 }

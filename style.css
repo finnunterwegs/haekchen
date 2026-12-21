@@ -1102,3 +1102,13 @@ dialog,dialog#ms,dialog#pjs{background-image:var(--dbloom),var(--grain-d)}
 .board .task::after{inset:0}
 .task.swiping::after,.task.dgsrc::after{opacity:0}
 .dghost::after{display:none}
+
+/* Teilen-Anleitung */
+#shr ul{margin:6px 0 2px;padding-left:18px;display:grid;gap:8px;font-size:14.5px}
+#shr code.k{font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:0 5px}
+#shr .btn.sm{min-height:32px;padding:0 10px;font-size:14px;margin-left:4px}
+.shrchk{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 2px}
+.shrchk .hint{margin:0}
+.hint.errmsg{color:var(--late);font-weight:500}
+#shr ul{list-style:disc}#shr ul li::marker{color:var(--mute)}
+#shr a{color:var(--acc-ink);font-weight:500}

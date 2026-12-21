@@ -363,12 +363,13 @@ function connect(u) {
     unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, col), { includeMetadataChanges: true }, snap => {
       apply(col, snap);
       if (!snap.metadata.fromCache || snap.size) got[col] = true;
-      if (got.tasks && got.projects && !S.loaded) { S.loaded = true; clearTimeout(timer); banner(''); sweepSoon(); ptrDone(); }
+      if (got.tasks && got.projects && !S.loaded) { S.loaded = true; clearTimeout(timer); banner(''); sweepSoon(); ptrDone(); inboxRun(); }
       render();
     }, e => { clearTimeout(timer); S.loaded = true; fail(e); render(); ptrDone(); }));
   }
   // Filter und Label-Favoriten
   unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'views'), snap => { apply('views', snap); render(); }, e => console.error(e)));
+  unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'inbox'), snap => { INBX.list = snap.docs.map(d => [d.id, d.data()]); inboxRun(); }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(fb.doc(fs, 'users', u.uid, 'meta', 'push'), snap => { PUSH.doc = snap.data() || {}; if (rmd.open) remDlgFill(); remSoon(); }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(arcIdxRef(), snap => {
     const d = snap.data(); ARC.idx = d && d.chunks && typeof d.chunks === 'object' ? d.chunks : {}; ARC.idxReady = true;
@@ -380,7 +381,7 @@ function connect(u) {
 function disconnect() {
   for (const k of [...dirty]) flush(k);
   unsubs.forEach(f => f()); unsubs = []; resetArc();
-  PUSH.doc = {}; REM.list = []; if (NATIVE && !QUICK && REM.nkey !== '[]') { REM.nkey = '[]'; try { window.webkit?.messageHandlers?.rem?.postMessage([]); } catch {} }
+  PUSH.doc = {}; REM.list = []; INBX.list = []; INBX.seen.clear(); INBX.key = null; if (NATIVE && !QUICK && REM.nkey !== '[]') { REM.nkey = '[]'; try { window.webkit?.messageHandlers?.rem?.postMessage([]); } catch {} }
   S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); S.views = new Map(); bump();
   if ($('#dd').open) $('#dd').close();
   if (ms.open) ms.close();
@@ -2063,7 +2064,7 @@ tdd.addEventListener('close', () => { if (!TD.busy) { TD.tok = ''; TD.data = TD.
 $('#tdBtn').onclick = tdOpen;
 
 /* ---------- Wischen auf dem Handy ---------- */
-// Was beim Wischen passiert, stellst du in den Einstellungen ein (Standard: rechts erledigen, links Datum). Der Inhalt folgt dem Finger und federt zurück.
+// Was beim Wischen passiert, stellst du in den Einstellungen ein (Standard: rechts löschen, links Datum). Der Inhalt folgt dem Finger und federt zurück.
 const SWT = 80; let sw = null, swipedAt = 0, swRaf = 0;
 const listEl = $('#list');
 const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw, dir = s.dx > 0 ? 'r' : 'l', a = swAct(dir), ab = Math.abs(s.dx), st = s.li.style; st.setProperty('--sx', s.dx + 'px'); st.setProperty('--sa', ab + 'px'); st.setProperty('--sp', Math.min(1, ab / SWT).toFixed(3)); if (s.li.dataset.sw !== dir) { s.li.dataset.sw = dir; s.li.dataset.swl = a === 'none' ? '' : SWA[a][0]; st.setProperty('--sw-c', SWA[a][1]); s.cap.hidden = a === 'none'; s.cap.innerHTML = SWI[a] || ''; } const arm = a !== 'none' && ab > SWT; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
@@ -2102,10 +2103,10 @@ const swEnd = e => {
   if (!sw || e.pointerId !== sw.pid) return; const s = sw; sw = null; cancelAnimationFrame(swRaf); swRaf = 0; if (!s.on) return;
   swipedAt = Date.now();
   const a = swAct(s.dx > 0 ? 'r' : 'l'), go = e.type === 'pointerup' && Math.abs(s.dx) > SWT && a !== 'none';
-  if (go && a === 'done') {
-    // Inhalt ganz nach rechts schieben und die Zeile dann ausblenden, ohne Zurückspringen
+  if (go && (a === 'done' || a === 'del')) {
+    // Inhalt ganz hinausschieben und die Zeile dann ausblenden, ohne Zurückspringen (Löschen lässt sich über „Rückgängig“ zurückholen)
     const li = s.li, full = li.offsetWidth + s.el + s.er; li.classList.add('swback', 'swdone'); li.classList.remove('arm'); requestAnimationFrame(() => { li.style.setProperty('--sx', (s.dx > 0 ? 1 : -1) * full + 'px'); li.style.setProperty('--sa', full + 'px'); });
-    setTimeout(() => { toggle(s.id); setTimeout(() => { if (li.isConnected && !li.classList.contains('closing')) swRelease(li, 0); }, 420); }, reduce ? 0 : 200);
+    setTimeout(() => { if (a === 'del') delTask(s.id); else toggle(s.id); setTimeout(() => { if (li.isConnected && !li.classList.contains('closing')) swRelease(li, 0); }, 420); }, reduce ? 0 : 200);
     return;
   }
   swRelease(s.li, 0); if (go) swDo(a, s.id, s.li);
@@ -2818,7 +2819,7 @@ listEl.addEventListener('input', e => { if (e.target.id === 'thC') thSet({ p: 'c
 listEl.addEventListener('change', e => { const t = e.target; if (t.dataset.thx) thSet({ [t.dataset.thx]: t.checked }); else if (t.matches('[data-thm]')) thSet({ m: t.value }); else if (t.id === 'thC') thSet({ p: 'custom', h: hexHue(t.value) }); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => setTimeout(thMeta, 50));
 setTimeout(thMeta, 0);
-const swAct = dir => { const a = LS.get('sw.' + dir, dir === 'r' ? 'done' : 'date'); return SWA[a] ? a : dir === 'r' ? 'done' : 'date'; };
+const swAct = dir => { const a = LS.get('sw.' + dir, dir === 'r' ? 'del' : 'date'); return SWA[a] ? a : dir === 'r' ? 'del' : 'date'; };
 const swSel = (dir, l) => `<li class="strow"><span>${l}</span><select data-swdir="${dir}" aria-label="${l}">${Object.entries(SWA).map(([k, [n]]) => `<option value="${k}"${swAct(dir) === k ? ' selected' : ''}>${n}</option>`).join('')}</select></li>`;
 function moveTask(id, v) {
   const [pr, s0] = String(v).split('|'), t = S.tasks.get(id); if (!t || (pr !== 'inbox' && !S.projects.has(pr))) return;
@@ -3027,8 +3028,10 @@ pasteLines(qaT, () => { const pv = $('#qaProj').value || 'inbox', project = pv.s
 pasteLines($('#dSubIn'), () => { const t = cur(); return t ? { project: t.project || 'inbox', section: t.section || null, parent: t.id } : { project: 'inbox' }; });
 
 /* ---------- Aus anderen Apps (Kurzbefehl, Teilen) ---------- */
-// ?add=Text öffnet die Schnelleingabe schon ausgefüllt. Android teilt über title, text und url.
-const addUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '?add=';
+// ?add=Text öffnet die Schnelleingabe schon ausgefüllt (Android teilt über title, text und url).
+// iPhone: Ein Kurzbefehl legt Geteiltes über die Firestore-Schnittstelle in users/<ID>/inbox. Ohne Anmeldung, aber nur mit dem
+// geheimen Schlüssel aus users/<ID>/meta/share (siehe firestore.rules). Die App macht daraus Aufgaben im Eingang und leert die Ablage.
+const shareSplit = s => { const lines = String(s || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean); return lines.length ? { title: lines[0].slice(0, 500), desc: lines.slice(1).join('\n').slice(0, 5000) } : null; };
 let SHARE = (() => {
   if (QUICK) return null;
   const q = new URLSearchParams(location.search), add = q.get('add'), u = (q.get('url') || '').trim();
@@ -3036,8 +3039,7 @@ let SHARE = (() => {
   try { history.replaceState(null, '', location.pathname + location.hash); } catch {}
   const parts = (add != null ? [add] : [q.get('title'), q.get('text'), u]).map(x => String(x || '').trim()).filter(Boolean);
   if (add == null && u && parts.length > 1 && parts.slice(0, -1).some(x => x.includes(u))) parts.pop();
-  const lines = parts.join('\n').split(/\n/).map(x => x.trim()).filter(Boolean);
-  return lines.length ? { title: lines[0].slice(0, 500), desc: lines.slice(1).join('\n').slice(0, 5000) } : null;
+  return shareSplit(parts.join('\n'));
 })();
 function shareOpen() {
   const x = SHARE; if (!x || !S.uid) return; SHARE = null;
@@ -3045,15 +3047,87 @@ function shareOpen() {
   const h = $('#qaHint'); h.className = 'hint'; h.textContent = 'Aus einer anderen App übernommen. Prüfen und hinzufügen.';
   qaT.focus(); try { qaT.setSelectionRange(qaT.value.length, qaT.value.length); } catch {}
 }
+const SHRULES = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Jede Person sieht und ändert nur ihre eigenen Daten unter users/<ihre ID>/…
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // Teilen per Kurzbefehl: In die Ablage darf auch ohne Anmeldung etwas gelegt werden,
+    // aber nur mit dem geheimen Schlüssel, den Häkchen unter users/<ID>/meta/share speichert.
+    // Lesen, ändern oder löschen kann der Kurzbefehl nichts.
+    match /users/{uid}/inbox/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['k', 't'])
+        && request.resource.data.k is string && request.resource.data.k.size() >= 24
+        && request.resource.data.t is string && request.resource.data.t.size() > 0
+        && request.resource.data.t.size() <= 20000
+        && request.resource.data.k == get(/databases/$(database)/documents/users/$(uid)/meta/share).data.k;
+    }
+  }
+}
+`;
+const SHTEST = 'häkchen:verbindungstest';
+const INBX = { list: [], seen: new Set(), key: null };
+const shUrl = () => `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}/databases/(default)/documents/users/${encodeURIComponent(S.uid)}/inbox`;
+// Geheimer Schlüssel: einmal erzeugt, dann gelesen. Offline ohne gespeicherten Schlüssel lieber nichts erzeugen, sonst wäre ein vorhandener weg.
+async function shKey(fresh) {
+  const ref = fb.doc(fs, 'users', S.uid, 'meta', 'share');
+  if (!fresh) {
+    if (INBX.key) return INBX.key;
+    const d = await fb.getDoc(ref); if (d.exists() && d.data().k) return (INBX.key = d.data().k);
+    if (d.metadata?.fromCache) throw new Error('offline');
+  }
+  const b = crypto.getRandomValues(new Uint8Array(24)), k = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_');
+  await fb.setDoc(ref, { k }); return (INBX.key = k);
+}
+// Ablage abarbeiten. Die Aufgaben-ID kommt aus der Ablage, so entsteht nichts doppelt, wenn zwei Geräte gleichzeitig offen sind.
+function inboxRun() {
+  if (!S.loaded || !S.uid || !fs) return; const got = [];
+  for (const [id, x] of INBX.list) {
+    if (INBX.seen.has(id)) continue; INBX.seen.add(id);
+    const txt = String(x?.t || '');
+    if (txt === SHTEST) shSt('Eingerichtet. Der Kurzbefehl kann loslegen.', 'ok');
+    else { const p = shareSplit(txt), tid = 'sh' + id; if (p && !S.tasks.has(tid)) { put('tasks', newTask({ id: tid, title: p.title, desc: p.desc })); got.push(p.title); } }
+    fb.deleteDoc(fb.doc(fs, 'users', S.uid, 'inbox', id)).catch(() => INBX.seen.delete(id));
+  }
+  if (got.length) toast(got.length === 1 ? 'Im Eingang: ' + (got[0].length > 48 ? got[0].slice(0, 46) + '…' : got[0]) : got.length + ' geteilte Einträge im Eingang');
+}
 const shr = $('#shr');
-function openShare() {
-  $('#shrUrl').textContent = addUrl(); $('#shrTest').href = addUrl() + encodeURIComponent('Ausprobiert: Aufgabe per Link');
+function shSt(t, k) { const e = $('#shrSt'); e.textContent = t; e.className = 'hint' + (k === 'ok' ? ' okmsg' : k === 'err' ? ' errmsg' : ''); }
+async function openShare() {
+  $('#shrUrl').textContent = shUrl(); $('#shrKey').textContent = INBX.key || '…'; shSt('');
+  $('#shrFb').href = 'https://console.firebase.google.com/project/' + encodeURIComponent(firebaseConfig.projectId) + '/firestore/rules';
   document.body.classList.remove('nav'); shr.showModal();
+  if (!INBX.key) { try { $('#shrKey').textContent = await shKey(); } catch { $('#shrKey').textContent = 'Gerade nicht erreichbar. Öffne das Fenster gleich noch einmal.'; } }
+}
+// Prüfen: legt einen Testeintrag ab. Klappt das, sind die Regeln da; die App räumt ihn gleich wieder weg.
+async function shCheck() {
+  shSt('Prüfe …');
+  try {
+    const k = await shKey(), r = await fetch(shUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { k: { stringValue: k }, t: { stringValue: SHTEST } } }) });
+    if (r.ok) shSt('Eingerichtet. Der Kurzbefehl kann loslegen.', 'ok');
+    else if (r.status === 403) shSt('Die neue Firebase-Regel fehlt noch (Schritt 1).', 'err');
+    else shSt('Firebase meldet Fehler ' + r.status + '. Später noch einmal prüfen.', 'err');
+  } catch { shSt('Keine Verbindung. Später noch einmal prüfen.', 'err'); }
+}
+async function shCopy(text, what) {
+  try { await navigator.clipboard.writeText(text); toast(what + ' kopiert'); return true; } catch { return false; }
 }
 $('#shrBtn').onclick = openShare;
 $('#shrClose').onclick = () => shr.close();
-shr.addEventListener('click', e => { if (e.target === shr) shr.close(); });
-$('#shrCopy').onclick = async () => { try { await navigator.clipboard.writeText(addUrl()); toast('Adresse kopiert'); } catch { const r = document.createRange(); r.selectNodeContents($('#shrUrl')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Adresse markiert. Jetzt kopieren.'); } };
+shr.addEventListener('click', async e => {
+  if (e.target === shr) { shr.close(); return; }
+  const b = e.target.closest('[data-cpy]'); if (!b) return;
+  const el = $('#' + b.dataset.cpy);
+  if (!await shCopy(el.textContent, b.dataset.cpy === 'shrKey' ? 'Schlüssel' : 'Adresse')) { const r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Markiert. Jetzt kopieren.'); }
+});
+$('#shrRules').onclick = async () => { if (!await shCopy(SHRULES, 'Regeln')) toast('Kopieren ging nicht. Die Regeln stehen auch in firestore.rules im Projekt.'); };
+$('#shrCheck').onclick = shCheck;
+$('#shrNew').onclick = async () => {
+  if (!await ask('Neuen Schlüssel erzeugen? Der Kurzbefehl funktioniert erst wieder, wenn du dort den neuen Schlüssel einträgst.', 'Neu erzeugen')) return;
+  try { $('#shrKey').textContent = await shKey(true); toast('Neuer Schlüssel. Jetzt im Kurzbefehl ersetzen.'); } catch { toast('Ging gerade nicht. Später noch einmal.'); }
+};
 
 /* ---------- Ziehen zum Sortieren ---------- */
 // Maus: einfach ziehen. Finger: kurz gedrückt halten, dann ziehen. Nach rechts ziehen macht eine Unteraufgabe.
