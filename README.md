@@ -76,6 +76,20 @@ Gut zu wissen:
 - GitHub pausiert geplante Abläufe in öffentlichen Repositorys nach 60 Tagen ohne Änderungen. Der Dienst hält sich deshalb einmal pro Woche selbst aktiv. Falls er doch pausiert: **Actions** → **Erinnerungen** → **Enable workflow**.
 - Ausschalten: das Secret `FIREBASE_SA` löschen.
 
+## Automatische Sicherung
+
+Jede Nacht legt eine GitHub Action (`.github/workflows/backup.yml`) eine Sicherung aller Projekte und Aufgaben, auch der erledigten, in Firestore unter `backups/<ID>` ab und hebt sie 30 Tage auf. Anhänge sind nicht dabei. In der App unter *Einstellungen → Daten → Automatische Sicherungen* lässt sich jeder Tag ansehen, herunterladen und einspielen (mit Vorschau wie oben).
+
+Die App darf diese Sicherungen nur lesen. Schreiben und löschen kann sie nur die Action mit dem Dienstkonto. So bleibt die Sicherung auch dann heil, wenn in der App etwas schiefgeht oder jemand an dein Passwort kommt.
+
+Einmalig einrichten:
+
+1. Das Secret `FIREBASE_SA` anlegen wie unter *Erinnerungen auf dem iPhone* (Schritte 1 bis 3). Wer es schon hat, muss nichts tun.
+2. Die Firebase-Regeln erneuern: In der App *Einstellungen → Daten → Automatische Sicherungen* → *Firebase-Regeln kopieren*, dann in Firebase unter **Firestore → Regeln** alles ersetzen und *Veröffentlichen*. (Oder den Inhalt von `firestore.rules` einfügen.)
+3. Optional sofort testen: **Actions** → **Sicherung** → **Run workflow**.
+
+Das Log der Action ist öffentlich lesbar, deshalb gibt sie nur die Zahl der gesicherten Konten aus, keine Inhalte. Kosten: pro Nacht ein paar hundert Lese- und Schreibzugriffe, weit unter dem Gratis-Kontingent.
+
 ## Tastenkürzel
 
 `Q` neue Aufgabe · `/` suchen · `H` heute · `E` Eingang · `D` demnächst · `Esc` schließen · `Cmd`+`Enter` in der Beschreibung speichert.
@@ -105,8 +119,14 @@ Eine kopierte Liste mit mehreren Zeilen wird beim Einfügen zu einzelnen Aufgabe
 - **Filter:** Gespeicherte Suchen wie `heute & p1`, `#Projekt & !kein datum` oder `7 tage | überfällig`. Ein Komma macht eine zweite Liste. Projekte, Filter und Labels lassen sich als Favoriten anheften.
 - **Statistik:** Erledigte Aufgaben pro Tag und Woche, Tages- und Wochenziel und die Serie der Tage, an denen das Tagesziel erreicht wurde. Unter *Einstellungen*.
 - **Projektkommentare und Aktivität:** Über ••• in einem Projekt. Die Aktivität zeigt, was hinzugefügt, erledigt und kommentiert wurde.
-- **Wischen:** Standard: nach rechts löschen (mit Rückgängig), nach links Datum. Unter *Einstellungen* lässt sich das ändern (Erledigen, Datum, Erinnerung, Priorität, Verschieben, Löschen).
+- **Wischen:** Standard: nach rechts löschen (mit Rückgängig), nach links Datum. Unter *Einstellungen* lässt sich das ändern (Erledigen, Datum, Erinnerung, Priorität, Verschieben, Löschen). Löschen braucht einen längeren Weg (knapp die halbe Zeile) als die anderen Aktionen, damit es nicht aus Versehen passiert.
 - **Offline:** Häkchen startet ohne Netz aus dem Speicher des Geräts. Neue und geänderte Aufgaben werden gesammelt und automatisch übertragen, sobald wieder Netz da ist. Oben erscheint dann kurz ein Hinweis, neben der Überschrift steht „Offline“.
 - **Updates:** Eine neue Version lädt die App von selbst, sobald gerade nichts geöffnet ist. Ganz oben ein gutes Stück nach unten ziehen lädt sofort neu.
-- **Alles löschen:** Unter *Einstellungen → Daten* gibt es *Alle Aufgaben löschen* (Projekte bleiben) und *Alles löschen, auch Projekte*. Beides fragt zweimal nach.
+- **Alles löschen:** Unter *Einstellungen → Daten* gibt es *Alle Aufgaben löschen* (Projekte bleiben) und *Alles löschen, auch Projekte*. Beides fragt zweimal nach und landet im Papierkorb.
+- **Papierkorb:** Gelöschte Aufgaben, Projekte, Abschnitte, Kommentare und „Alles löschen“ bleiben 30 Tage unter *Einstellungen → Daten → Papierkorb* und lassen sich dort zurückholen, auch auf einem anderen Gerät. Anhänge bleiben so lange mit erhalten. Liegt in `users/<ID>/trash`.
+- **Projekt löschen:** Liegen Aufgaben darin, fragt Häkchen, ob sie in den Eingang wandern oder mit gelöscht werden. Danach gibt es *Rückgängig*, und das Projekt liegt im Papierkorb.
+- **Frühere Fassungen:** Vor einer Änderung an Titel oder Beschreibung hebt Häkchen den alten Text auf (die letzten 10 Fassungen je Aufgabe). Zurückholen über das Uhr-Symbol oben im Aufgabenfenster, am Handy über •••.
+- **Gleichzeitig auf mehreren Geräten:** Häkchen speichert nur die Felder, die sich geändert haben. Ändert das iPhone das Datum und der Mac gleichzeitig den Titel, bleibt beides erhalten.
+- **Sicherung einspielen:** Vorher zeigt Häkchen, was neu ist und was sich seit der Sicherung geändert hat. *Nur Neues ergänzen* lässt alles Vorhandene in Ruhe, *Alles übernehmen* setzt Geändertes zurück und legt den jetzigen Stand in den Papierkorb.
+- **Abmelden:** Sind noch Änderungen nicht übertragen (zum Beispiel ohne Netz), warnt Häkchen vorher.
 - **Aus anderen Apps:** Am iPhone legt ein Kurzbefehl im Teilen-Menü Links und Texte direkt im Eingang ab, ohne Safari zu öffnen. Er schreibt mit einem geheimen Schlüssel in `users/<ID>/inbox`; die Regel dafür steht in `firestore.rules`. Die Schritt-für-Schritt-Anleitung steht in der App unter *Einstellungen → Aus anderen Apps hinzufügen*. Außerdem öffnet `…/haekchen/?add=Text` die Schnelleingabe ausgefüllt (so teilt auch Android).

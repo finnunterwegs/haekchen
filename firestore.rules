@@ -5,6 +5,11 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Automatische Sicherungen: schreibt nur die GitHub Action (Dienstkonto). Die App darf sie lesen,
+    // aber nicht ändern oder löschen, auch nicht mit deinem Passwort.
+    match /backups/{uid}/{document=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
     // Teilen per Kurzbefehl: In die Ablage darf auch ohne Anmeldung etwas gelegt werden,
     // aber nur mit dem geheimen Schlüssel, den Häkchen unter users/<ID>/meta/share speichert.
     // Lesen, ändern oder löschen kann der Kurzbefehl nichts.

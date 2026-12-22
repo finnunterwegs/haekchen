@@ -1120,3 +1120,38 @@ dialog,dialog#ms,dialog#pjs{background-image:var(--dbloom),var(--grain-d)}
 #net i{width:8px;height:8px;border-radius:50%;background:var(--late);flex:none}
 #net.back i{background:var(--ok)}
 body.offl .top h1::after{content:"Offline";display:inline-block;vertical-align:middle;margin-left:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:0;line-height:1.3;color:var(--late);background:color-mix(in srgb,var(--late) 14%,transparent)}
+
+/* Papierkorb */
+#trd{width:min(580px,94vw)}
+.trl{list-style:none;margin:12px 0 0;padding:0;max-height:min(58vh,540px);overflow-y:auto;overscroll-behavior:contain}
+.trl li{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line)}
+.trl li:first-child{border-top:0}
+.trl .tri{color:var(--mute);display:grid;flex:none}.trl .tri svg{width:18px;height:18px}
+.trl .trt{flex:1;display:grid;min-width:0;line-height:1.3}
+.trl .trt b{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trl .trt small{color:var(--mute);font-size:13px}
+.trl .sec{min-height:36px;padding:0 12px;flex:none;font-size:14px}
+.trl .trx{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--mute);cursor:pointer}
+.trl .trx:hover{background:var(--hov);color:var(--late)}
+.trl .trx svg{width:16px;height:16px}
+.trl .tre{justify-content:center;color:var(--mute);padding:26px 0}
+.trdel{color:var(--late);margin-right:auto}
+.blist .nv .cnt{margin-left:auto;color:var(--mute);font-size:14px}
+
+/* Frühere Fassungen */
+#vrd{width:min(580px,94vw)}
+.vrl{list-style:none;margin:12px 0 0;padding:0;max-height:min(60vh,560px);overflow-y:auto;overscroll-behavior:contain}
+.vrl li{padding:12px 2px;border-top:1px solid var(--line)}
+.vrl li:first-child{border-top:0}
+.vrh{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--mute);font-size:13px;margin-bottom:4px}
+.vrh .sec{min-height:34px;padding:0 12px;font-size:14px}
+.vrl b{display:block;font-weight:600;overflow-wrap:anywhere}
+.vrl p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);opacity:.85;font-size:14px;max-height:9.5em;overflow:hidden}
+.vrl .vre{color:var(--mute);opacity:1}
+@media (max-width:520px){
+ .trl li{flex-wrap:wrap;row-gap:6px}
+ .trl .trt{flex:1 1 calc(100% - 30px)}
+ .trl .trt b{white-space:normal;overflow-wrap:anywhere}
+ .trl li .sec{margin-left:28px}
+ .trl li .trx{margin-left:auto}
+}

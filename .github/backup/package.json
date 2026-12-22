@@ -1,0 +1,9 @@
+{
+  "name": "haekchen-backup",
+  "private": true,
+  "type": "module",
+  "description": "Legt täglich eine Sicherung von Häkchen in Firestore ab",
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

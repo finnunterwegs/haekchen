@@ -1,0 +1,54 @@
+name: Sicherung
+
+# Legt einmal am Tag eine Sicherung aller Aufgaben und Projekte in Firestore ab (backups/<uid>/…, 30 Tage).
+# Die App kann sie unter Einstellungen → Automatische Sicherungen ansehen und einspielen, aber nicht löschen.
+# Braucht das Repository-Secret FIREBASE_SA (wie die Erinnerungen, siehe README). Das Log gibt keine Daten aus.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: sicherung
+  cancel-in-progress: false
+
+jobs:
+  sichern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Eingerichtet?
+        id: chk
+        env:
+          SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          if [ -n "$SA" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Das Secret FIREBASE_SA fehlt noch. Nichts zu tun."; fi
+      - uses: actions/checkout@v5
+        if: steps.chk.outputs.ok
+        with:
+          sparse-checkout: .github/backup
+      - uses: actions/setup-node@v4
+        if: steps.chk.outputs.ok
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .github/backup/package-lock.json
+      - name: Abhängigkeiten
+        if: steps.chk.outputs.ok
+        working-directory: .github/backup
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Sichern
+        if: steps.chk.outputs.ok
+        working-directory: .github/backup
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: node backup.mjs
+      - name: Zeitplan aktiv halten
+        if: steps.chk.outputs.ok
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/backup.yml/enable"

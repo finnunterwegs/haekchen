@@ -327,10 +327,47 @@ function status() {
 addEventListener('online', status);
 addEventListener('offline', status);
 
+// Feldweises Speichern: Für jedes Dokument merkt sich Häkchen den Stand, den Firestore zuletzt geliefert hat (BASE).
+// Geschrieben werden nur die Felder, die sich seitdem geändert haben (mergeFields ersetzt genau diese Felder).
+// So überschreibt ein Gerät nicht still die Änderung eines anderen an einem anderen Feld derselben Aufgabe,
+// z. B. offline am iPhone das Datum und am Mac den Titel geändert: Beides bleibt.
+const BASE = { tasks: new Map(), projects: new Map(), views: new Map() };
+// Vergleich unabhängig von der Reihenfolge der Schlüssel (Firestore liefert Maps sortiert)
+const stab = v => JSON.stringify(v === undefined ? null : v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(y => [y, x[y]])) : x);
+const FKEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// Geänderte Felder gehen mit updateDoc raus: Das ändert nur ein Dokument, das es noch gibt. Wurde es inzwischen auf einem
+// anderen Gerät gelöscht, gewinnt das Löschen (es liegt im Papierkorb), statt dass ein halbes Dokument neu entsteht.
+let upFailAt = 0;
+function upFail(e, col, id) {
+  if (e?.code !== 'not-found') { fail(e); return; }
+  BASE[col]?.delete(id);
+  if (Date.now() - upFailAt > 5000) { upFailAt = Date.now(); toast((col === 'tasks' ? 'Diese Aufgabe' : col === 'projects' ? 'Dieses Projekt' : 'Das') + ' wurde inzwischen auf einem anderen Gerät gelöscht. Zurückholen geht über den Papierkorb.'); }
+}
 function write(col, id) {
   if (!fs || !S.uid) return;
-  const c = mapOf(col).get(id), ref = fb.doc(fs, 'users', S.uid, col, id);
-  (c ? fb.setDoc(ref, strip(c)) : fb.deleteDoc(ref)).catch(fail);
+  const c = mapOf(col).get(id), ref = fb.doc(fs, 'users', S.uid, col, id), bm = BASE[col], b = bm && bm.get(id);
+  if (!c) { bm?.delete(id); fb.deleteDoc(ref).catch(fail); return; }
+  const d = strip(c); bm?.set(id, d);
+  if (b) {
+    const keys = [...new Set([...Object.keys(d), ...Object.keys(b)])];
+    if (keys.every(k => FKEY.test(k))) {
+      const ch = keys.filter(k => stab(d[k]) !== stab(b[k])); if (!ch.length) return;
+      const data = {}; for (const k of ch) data[k] = k in d ? d[k] : fb.deleteField();
+      fb.updateDoc(ref, data).catch(e => upFail(e, col, id)); return;
+    }
+  }
+  fb.setDoc(ref, d).catch(fail);
+}
+// Kommt ein neuer Stand von Firestore, während hier noch eine Änderung auf das Speichern wartet: Felder, die hier
+// niemand angefasst hat, übernehmen den neuen Stand; selbst geänderte Felder bleiben.
+function merge3(loc, base, rem, id) {
+  if (!base) return loc;
+  const o = { ...loc };
+  for (const k of new Set([...Object.keys(rem), ...Object.keys(base), ...Object.keys(loc)])) {
+    if (k === 'id' || stab(loc[k]) !== stab(base[k])) continue;
+    if (k in rem) o[k] = rem[k]; else delete o[k];
+  }
+  o.id = id; return o;
 }
 function put(col, o, later) {
   mapOf(col).set(o.id, o); bump(); const k = col + '/' + o.id;
@@ -339,6 +376,89 @@ function put(col, o, later) {
 }
 function flush(k) { if (!dirty.has(k)) return; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); const [col, id] = k.split('/'); write(col, id); }
 function remove(col, id) { mapOf(col).delete(id); bump(); const k = col + '/' + id; clearTimeout(timers.get(k)); dirty.delete(k); write(col, id); render(); }
+/* ---------- Papierkorb ---------- */
+// Gelöschtes (Aufgaben samt Unteraufgaben, Projekte, Abschnitte, Kommentare, auch „Alles löschen“ und vom Import
+// überschriebene Stände) liegt 30 Tage in users/<uid>/trash und lässt sich unter Einstellungen → Papierkorb zurückholen.
+// Ein Eintrag ist ein Dokument mit dem Inhalt als JSON-Text; große Einträge verteilen sich auf <id>~1, <id>~2 …
+// (Firestore erlaubt höchstens 1 MiB je Dokument). Anhänge der Einträge (fl) bleiben so lange liegen.
+const BXI = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="5" rx="1.6"/><path d="M5.5 9.5v8.2a1.8 1.8 0 001.8 1.8h9.4a1.8 1.8 0 001.8-1.8V9.5M10 13.2h4"/></svg>';
+const TR = { docs: new Map(), ready: false }, TR_DAYS = 30, TR_PART = 250000;
+const trRef = id => fb.doc(fs, 'users', S.uid, 'trash', id);
+const trList = () => [...TR.docs].filter(([id, d]) => !id.includes('~') && d && typeof d.at === 'number').map(([id, d]) => ({ ...d, id })).sort((a, b) => b.at - a.at);
+const trFiles = () => { const o = new Set(); for (const e of trList()) for (const f of e.fl || []) if (f?.id) o.add(f.id); return o; };
+function trFilesOf(p) {
+  const m = new Map(), add = f => { if (f?.id) m.set(f.id, { id: f.id, n: f.n || 1 }); };
+  for (const t of [...(p.tasks || []), ...(p.arc || [])]) for (const n of notesOf(t)) add(n.file);
+  for (const x of p.notes || []) add(x.n?.file);
+  return [...m.values()];
+}
+// k: task | proj | sec | note | wipe | import; t: Beschriftung; p: { tasks, arc, projects, kids, sec, notes, moved }
+function trashAdd(k, t, p) {
+  if (!fs || !S.uid) return null;
+  const id = 'g' + uid(), js = JSON.stringify(p), parts = [], at = Date.now();
+  for (let i = 0; i < js.length; i += TR_PART) parts.push(js.slice(i, i + TR_PART));
+  const head = { at, k, t: String(t).slice(0, 300), parts: parts.length, fl: trFilesOf(p), d: parts[0] || '{}' };
+  // Zusatzteile zuerst, damit ein Kopf nie ohne seinen Inhalt dasteht
+  for (let i = 1; i < parts.length; i += 8) {
+    const b = fb.writeBatch(fs);
+    for (let j = i; j < Math.min(parts.length, i + 8); j++) { TR.docs.set(id + '~' + j, { at, d: parts[j] }); b.set(trRef(id + '~' + j), { at, d: parts[j] }); }
+    b.commit().catch(fail);
+  }
+  TR.docs.set(id, head); fb.setDoc(trRef(id), head).catch(fail);
+  trChanged(); return id;
+}
+function trashData(id) {
+  const h = TR.docs.get(id); if (!h) return null; let js = h.d || '';
+  for (let i = 1; i < (h.parts || 1); i++) { const x = TR.docs.get(id + '~' + i); if (!x) return null; js += x.d || ''; }
+  try { return JSON.parse(js); } catch { return null; }
+}
+// gc: Anhänge mit wegräumen (endgültig löschen, abgelaufen). Ohne gc (Wiederherstellen, Rückgängig) bleiben sie.
+function trashDrop(id, gc) {
+  const h = TR.docs.get(id); if (!h || !fs || !S.uid) return;
+  const n = h.parts || 1; TR.docs.delete(id); for (let i = 1; i < n; i++) TR.docs.delete(id + '~' + i);
+  fb.deleteDoc(trRef(id)).catch(fail); for (let i = 1; i < n; i++) fb.deleteDoc(trRef(id + '~' + i)).catch(() => {});
+  if (gc) gcFiles(h.fl || []);
+  trChanged();
+}
+// Rückgängig im Hinweis: Objekte zurück und den Papierkorb-Eintrag wieder entfernen
+const undoTr = (list, gid) => ({ label: 'Rückgängig', fn: () => { for (const o of list) put('tasks', o); if (gid) trashDrop(gid); } });
+function trashPurge() {
+  if (!TR.ready || !S.loaded || !S.uid) return;
+  const cut = Date.now() - TR_DAYS * 864e5;
+  for (const e of trList()) if (e.at < cut) trashDrop(e.id, true);
+  // Reste von abgebrochenen Einträgen (Zusatzteile ohne Kopf) nach einem Tag wegräumen
+  for (const [id, d] of [...TR.docs]) if (id.includes('~') && !TR.docs.has(id.split('~')[0]) && (d?.at || 0) < Date.now() - 864e5) { TR.docs.delete(id); fb.deleteDoc(trRef(id)).catch(() => {}); }
+}
+// Aufgabe zurückholen: Projekt, Abschnitt oder Oberaufgabe gibt es vielleicht nicht mehr
+function trFix(o, ids) {
+  const t = { ...o }, p = t.project && t.project !== 'inbox' ? S.projects.get(t.project) : null;
+  if (t.project && t.project !== 'inbox' && !p) { t.project = 'inbox'; t.section = null; }
+  if (t.section && !(p && secsOf(p).some(x => x.id === t.section))) t.section = null;
+  if (t.parent && !S.tasks.has(t.parent) && !ids.has(t.parent)) t.parent = null;
+  return t;
+}
+async function trashRestore(id) {
+  const h = TR.docs.get(id), p = trashData(id);
+  if (!h || !p) { toast('Dieser Eintrag ist noch nicht vollständig geladen. Versuch es gleich noch einmal.'); return false; }
+  const items = [];
+  for (const o of p.projects || []) { S.projects.set(o.id, o); items.push(['projects', o]); }
+  for (const [pid, ks] of Object.entries(p.kids || {})) for (const kid of ks) { const c = S.projects.get(kid); if (c && !c.parent && S.projects.has(pid)) { const n = { ...c, parent: pid }; S.projects.set(kid, n); items.push(['projects', n]); } }
+  if (p.sec) { const pr = S.projects.get(p.sec.pid); if (pr && !secsOf(pr).some(x => x.id === p.sec.s.id)) { const a = secsOf(pr).slice(); a.splice(Math.min(p.sec.i ?? a.length, a.length), 0, p.sec.s); const n = { ...pr, sections: a.map(x => ({ id: x.id, name: x.name })) }; S.projects.set(n.id, n); items.push(['projects', n]); } }
+  for (const m of p.moved || []) { const c = S.tasks.get(m.id); if (c && (c.project || 'inbox') === (m.from || 'inbox') && !c.section && S.projects.has(m.project)) items.push(['tasks', { ...c, project: m.project, section: m.section && secsOf(S.projects.get(m.project)).some(x => x.id === m.section) ? m.section : null }]); }
+  const ids = new Set((p.tasks || []).map(t => t.id));
+  for (const o of p.tasks || []) items.push(['tasks', trFix(o, ids)]);
+  let lost = 0;
+  for (const x of p.notes || []) { const t = S.tasks.get(x.tid); if (t) { if (!notesOf(t).some(n => n.id === x.n.id)) items.push(['tasks', { ...t, notes: mergeNotes(t, [x.n]) }]); } else lost++; }
+  for (const [c, o] of items) { const k = c + '/' + o.id; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); }
+  await bulkPut(items.map(([c, o]) => [c, o]));
+  if (p.arc?.length && ARC.idxReady) { await loadArchive(); await addToArchive(p.arc.filter(t => !S.tasks.has(t.id) && !ARC.tasks.has(t.id)), false); }
+  trashDrop(id); toolsKey = ''; render();
+  toast(lost ? 'Wiederhergestellt. ' + (lost === 1 ? 'Ein Kommentar gehörte' : lost + ' Kommentare gehörten') + ' zu einer Aufgabe, die es nicht mehr gibt.' : 'Wiederhergestellt: ' + h.t);
+  return true;
+}
+let trPurgeT = 0;
+function trChanged() { if (typeof trd !== 'undefined' && trd.open) trFill(); if (S.view?.k === 'settings') { const b = document.querySelector('[data-act=trash] .cnt'); if (b) b.textContent = trList().length || ''; } }
+
 function fail(e) {
   const c = e && e.code;
   if (c === 'permission-denied') banner('Firebase verweigert den Zugriff. Prüfe die Firestore-Regeln (siehe README).');
@@ -347,9 +467,15 @@ function fail(e) {
   console.error(e);
 }
 function apply(col, snap) {
-  const m = mapOf(col), next = new Map();
-  for (const d of snap.docs) { if (dirty.has(col + '/' + d.id)) continue; const v = d.data(); if (v && typeof v === 'object') next.set(d.id, { ...v, id: d.id }); }
-  for (const k of dirty) { const [c, id] = k.split('/'); if (c === col && m.has(id)) next.set(id, m.get(id)); }
+  const m = mapOf(col), next = new Map(), bm = BASE[col], nb = new Map();
+  for (const d of snap.docs) {
+    const v = d.data(); if (!v || typeof v !== 'object') continue;
+    if (dirty.has(col + '/' + d.id) && m.has(d.id)) next.set(d.id, merge3(m.get(d.id), bm?.get(d.id), v, d.id));
+    else next.set(d.id, { ...v, id: d.id });
+    nb.set(d.id, v);
+  }
+  for (const k of dirty) { const [c, id] = k.split('/'); if (c === col && m.has(id) && !next.has(id)) next.set(id, m.get(id)); }
+  if (bm) BASE[col] = nb;
   if (col === 'tasks') S.tasks = next; else if (col === 'views') S.views = next; else S.projects = next;
   bump();
   S.pend[col] = snap.metadata.hasPendingWrites;
@@ -369,6 +495,11 @@ function connect(u) {
   }
   // Filter und Label-Favoriten
   unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'views'), snap => { apply('views', snap); render(); }, e => console.error(e)));
+  unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'trash'), snap => {
+    TR.docs = new Map(snap.docs.map(d => [d.id, d.data()])); TR.ready = true; trChanged();
+    // Aufräumen: 5 Sekunden nach dem ersten Laden, danach stündlich (nicht bei jeder Änderung neu verschieben)
+    if (!trPurgeT) trPurgeT = setTimeout(function run() { trashPurge(); trPurgeT = setTimeout(run, 36e5); }, 5000);
+  }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'inbox'), snap => { INBX.list = snap.docs.map(d => [d.id, d.data()]); inboxRun(); }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(fb.doc(fs, 'users', u.uid, 'meta', 'push'), snap => { PUSH.doc = snap.data() || {}; if (rmd.open) remDlgFill(); remSoon(); }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(arcIdxRef(), snap => {
@@ -381,8 +512,10 @@ function connect(u) {
 function disconnect() {
   for (const k of [...dirty]) flush(k);
   unsubs.forEach(f => f()); unsubs = []; resetArc();
+  TR.docs = new Map(); TR.ready = false; clearTimeout(trPurgeT); trPurgeT = 0;
   PUSH.doc = {}; REM.list = []; INBX.list = []; INBX.seen.clear(); INBX.key = null; if (NATIVE && !QUICK && REM.nkey !== '[]') { REM.nkey = '[]'; try { window.webkit?.messageHandlers?.rem?.postMessage([]); } catch {} }
   S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); S.views = new Map(); bump();
+  for (const k in BASE) BASE[k] = new Map();
   if ($('#dd').open) $('#dd').close();
   if (ms.open) ms.close();
 }
@@ -422,7 +555,20 @@ $('#lReset').onclick = async () => {
   try { await fb.sendPasswordResetEmail(auth, email); lMsg('Falls es ein Konto mit dieser Adresse gibt, ist eine E-Mail zum Zurücksetzen unterwegs.', true); }
   catch (err) { lMsg(authErr(err)); }
 };
-$('#outBtn').onclick = async () => { if (await ask('Von Häkchen abmelden?', 'Abmelden')) { disconnect(); await fb.signOut(auth); } };
+// Abmelden: Stehen noch Änderungen aus, die Firestore nicht übertragen hat (z. B. offline), erst warnen.
+async function unsynced() {
+  for (const k of [...dirty]) flush(k);
+  if (!fs) return false;
+  let done = false;
+  await Promise.race([fb.waitForPendingWrites(fs).then(() => { done = true; }).catch(() => {}), new Promise(r => setTimeout(r, navigator.onLine ? 2500 : 300))]);
+  return !done;
+}
+$('#outBtn').onclick = async () => {
+  if (await unsynced()) {
+    if (!await ask('Noch nicht alle Änderungen sind übertragen' + (navigator.onLine ? '' : ' (kein Netz)') + '. Wenn du dich jetzt abmeldest, können sie verloren gehen. Am besten erst wieder online gehen und kurz warten.', 'Trotzdem abmelden', 0, 'Angemeldet bleiben')) return;
+  } else if (!await ask('Von Häkchen abmelden?', 'Abmelden')) return;
+  disconnect(); await fb.signOut(auth);
+};
 
 /* ---------- Eingabe-Erkennung ---------- */
 const WDN = { sonntag: 0, montag: 1, dienstag: 2, mittwoch: 3, donnerstag: 4, freitag: 5, samstag: 6, sonnabend: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
@@ -538,9 +684,19 @@ let tt;
 function toast(msg, act) {
   const el = $('#toast'), b = $('#tbtn'); $('#tmsg').textContent = msg;
   if (act) { b.hidden = false; b.textContent = act.label; b.onclick = () => { act.fn(); hideToast(); }; } else b.hidden = true;
-  try { el.hidePopover?.(); el.showPopover?.(); } catch {}
+  try { el.hidePopover?.(); } catch {}
+  // Ein offenes modales Fenster macht alles außerhalb unbedienbar: dann die Meldung dort hinein hängen, damit „Rückgängig“ klickbar bleibt
+  let host = document.body; for (const d of document.querySelectorAll('dialog[open]')) { try { if (d.matches(':modal')) host = d; } catch {} }
+  if (el.parentElement !== host) host.append(el);
+  try { el.showPopover?.(); } catch {}
   el.classList.add('on'); clearTimeout(tt); tt = setTimeout(hideToast, act ? 6000 : 3000);
 }
+// Schließt sich das Fenster, in dem die Meldung gerade hängt, wandert sie zurück (sonst verschwände „Rückgängig“ mit dem Fenster)
+document.addEventListener('close', e => {
+  const el = $('#toast'); if (!(e.target instanceof HTMLDialogElement) || el.parentElement !== e.target) return;
+  let host = document.body; for (const d of document.querySelectorAll('dialog[open]')) { try { if (d !== e.target && d.matches(':modal')) host = d; } catch {} }
+  const on = el.classList.contains('on'); try { el.hidePopover?.(); } catch {} host.append(el); if (on) try { el.showPopover?.(); } catch {}
+}, true);
 function hideToast() { const el = $('#toast'); el.classList.remove('on'); setTimeout(() => { if (!el.classList.contains('on')) try { el.hidePopover?.(); } catch {} }, 250); }
 
 function projOpts(sel, nn) {
@@ -770,7 +926,7 @@ function renderMain() {
       + `<section class="bsec"><div class="bsh"><span class="bsht">Produktivität</span></div><div class="bcard"><ul class="blist">${act('gostats', I.chart, 'Statistik')}${act('goact', I.pulse, 'Aktivität')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">Wischen in Listen</span></div><div class="bcard"><ul class="blist">${swSel('r', 'Nach rechts wischen')}${swSel('l', 'Nach links wischen')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">App</span></div><div class="bcard"><ul class="blist">${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}</ul></div></section>`
-      + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}<li><button class="nv danger" type="button" data-act="wipe">${I.trash}<span>Alle Aufgaben löschen</span></button></li><li><button class="nv danger" type="button" data-act="wipeall">${I.trash}<span>Alles löschen, auch Projekte</span></button></li></ul></div></section>`;
+      + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${act('autobk', BXI, 'Automatische Sicherungen')}<li><button class="nv" type="button" data-act="trash">${I.trash}<span>Papierkorb</span><span class="cnt">${trList().length || ''}</span></button></li><li><button class="nv danger" type="button" data-act="wipe">${I.trash}<span>Alle Aufgaben löschen</span></button></li><li><button class="nv danger" type="button" data-act="wipeall">${I.trash}<span>Alles löschen, auch Projekte</span></button></li></ul></div></section>`;
   } else if (v.k === 'search') {
     title = 'Suchen'; sub = v.q ? '„' + v.q + '“' : ''; tk = 'search';
     tools = `<label class="msrch">${I.search}<input id="mq" type="search" placeholder="Aufgaben und Projekte" aria-label="Aufgaben und Projekte durchsuchen" autocomplete="off" enterkeyhint="search" value="${esc(v.q)}"></label>`;
@@ -1031,7 +1187,11 @@ function doneMany(ts) {
   for (const t of ts) { const c = S.tasks.get(t.id); if (c && !c.done) finish(c, now); }
   selEnd(); toast(ts.length === 1 ? 'Erledigt' : nAuf(ts.length) + ' erledigt', undoOf(before));
 }
-function delTask(id) { const t = S.tasks.get(id); if (!t) return; const list = [t, ...descOf(id)].map(copy); for (const o of list) remove('tasks', o.id); toast('Aufgabe gelöscht', undoOf(list)); gcFiles(list.flatMap(o => notesOf(o).map(n => n.file).filter(Boolean))); }
+function delTask(id) {
+  const t = S.tasks.get(id); if (!t) return; const list = [t, ...descOf(id)].map(copy);
+  const gid = trashAdd('task', 'Aufgabe „' + t.title + '“' + (list.length > 1 ? ' mit ' + pl(list.length - 1, 'Unteraufgabe', 'Unteraufgaben') : ''), { tasks: list });
+  for (const o of list) remove('tasks', o.id); toast('Aufgabe gelöscht', undoTr(list, gid));
+}
 function resched() { const t0 = today(), late = opn().filter(t => isDate(t.due) && t.due < t0); if (!late.length) return; const before = late.map(copy); for (const t of late) put('tasks', { ...t, due: t0 }); toast(late.length + (late.length === 1 ? ' Aufgabe' : ' Aufgaben') + ' auf heute verschoben', undoOf(before)); }
 const newTask = f => ({ id: uid(), title: '', desc: '', project: 'inbox', section: null, prio: 4, due: null, time: null, recur: null, labels: [], done: false, doneAt: null, parent: null, order: Date.now(), created: Date.now(), ...f, deadline: isDate(f?.deadline) ? f.deadline : null });
 function createProject(name, color, x) { const p = { id: 'p' + uid(), name: String(name).trim().slice(0, 60) || 'Projekt', color: okColor(color || PAL[S.projects.size % PAL.length][0]), order: Date.now(), parent: null, sections: [], ...(x || {}) }; put('projects', p); return p; }
@@ -1071,6 +1231,8 @@ $('#list').addEventListener('click', e => {
   if (act === 'addsec') { openSec(S.view.id, null); return; }
   if (act === 'bk') { $('#bkBtn').click(); return; }
   if (act === 'wipe' || act === 'wipeall') { wipeAll(act === 'wipeall'); return; }
+  if (act === 'trash') { openTrash(); return; }
+  if (act === 'autobk') { openAuto(); return; }
   if (act === 'gostats') { go({ k: 'stats' }); return; }
   if (act === 'goact') { go({ k: 'act' }); return; }
   if (act === 'pcopen') { openPc(a.dataset.p); return; }
@@ -1211,6 +1373,7 @@ function openDetail(id) { if (!S.tasks.has(id)) return; addRecentV('task:' + id)
 const cur = () => S.tasks.get(S.open);
 function fillDetail(force) {
   const t = cur(); if (!t) { if (dd.open) dd.close(); return; }
+  $('#dVer').hidden = !verOf(t).length;
   const free = el => force || document.activeElement !== el;
   const set = (el, v) => { if (free(el) && el.value !== v) el.value = v; };
   set(dTitle, String(t.title || '')); set(dDesc, String(t.desc || ''));
@@ -1239,7 +1402,25 @@ function preOpts(t) {
   return `<option value=""${own == null ? ' selected' : ''}>Wie im Projekt (${esc(preTxt(pp))})</option>` + PRES.concat(own != null && !PRES.some(x => x[0] === own) ? [[own, preTxt(own)]] : []).map(([n, l]) => `<option value="${n}"${n === own ? ' selected' : ''}>${esc(l)}</option>`).join('');
 }
 const setPre = v => { const t = cur(); if (!t) return; const o = { ...t }; if (v === '') delete o.pre; else o.pre = +v; put('tasks', o); };
-const upd = (f, later) => { const t = cur(); if (t) put('tasks', { ...t, ...f }, later); };
+// Textverlauf: Vor der ersten Änderung an Titel oder Beschreibung kommt der bisherige Text in ver (bis zu 10 Fassungen).
+// Eine Bearbeitung zählt als eine Fassung; nach 2 Minuten Pause oder bei einer anderen Aufgabe beginnt eine neue.
+// Zurückholen über „Frühere Fassungen“ (Aufgaben-Fenster: Uhr-Knopf bzw. Menü •••).
+let verS = { id: null, at: 0 };
+const VER_MAX = 10, VER_GAP = 120e3;
+const verOf = t => Array.isArray(t?.ver) ? t.ver.filter(v => v && typeof v.at === 'number') : [];
+function verPush(t) {
+  const list = verOf(t), v = { at: Date.now(), title: String(t.title || ''), desc: String(t.desc || '') }, last = list[list.length - 1];
+  if (last && last.title === v.title && last.desc === v.desc) return list;
+  let out = [...list, v].slice(-VER_MAX); while (out.length > 1 && JSON.stringify(out).length > 40000) out = out.slice(1);
+  return out;
+}
+const upd = (f, later) => {
+  const t = cur(); if (!t) return; const x = { ...t, ...f };
+  if (('title' in f && f.title !== t.title) || ('desc' in f && f.desc !== String(t.desc || ''))) {
+    const now = Date.now(); if (verS.id !== t.id || now - verS.at > VER_GAP) x.ver = verPush(t); verS = { id: t.id, at: now };
+  }
+  put('tasks', x, later);
+};
 dTitle.addEventListener('input', () => { const v = dTitle.value.replace(/\n/g, ' '); if (v.trim()) upd({ title: v.slice(0, 500) }, true); });
 dTitle.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dDesc.focus(); } });
 dTitle.addEventListener('change', () => { const v = dTitle.value.replace(/\s+/g, ' ').trim(); if (v) upd({ title: v.slice(0, 500) }); else dTitle.value = cur()?.title || ''; });
@@ -1364,6 +1545,25 @@ $('#dSubF').addEventListener('submit', e => {
   inp.value = ''; inp.focus();
 });
 $('#dChk').onclick = () => { const t = cur(); if (t) toggle(t.id); };
+/* ---------- Frühere Fassungen ---------- */
+const vrd = $('#vrd');
+function openVer() {
+  const t = cur(); if (!t) return; const vs = verOf(t).slice().reverse();
+  $('#vrL').innerHTML = vs.length ? vs.map((v, i) => `<li><div class="vrh"><span>${esc(fmtAt(v.at))}</span><button type="button" class="sec" data-vi="${vs.length - 1 - i}">Zurückholen</button></div><b>${esc(v.title || '(ohne Titel)')}</b>${v.desc ? `<p>${esc(v.desc.length > 400 ? v.desc.slice(0, 400) + ' …' : v.desc)}</p>` : '<p class="vre">Keine Beschreibung</p>'}</li>`).join('') : '<li class="vre">Noch keine früheren Fassungen.</li>';
+  if (!vrd.open) vrd.showModal();
+}
+$('#vrL').addEventListener('click', e => {
+  const b = e.target.closest('[data-vi]'), t = cur(); if (!b || !t) return;
+  const v = verOf(t)[+b.dataset.vi]; if (!v) return;
+  const before = copy(t); verS = { id: null, at: 0 };
+  if (S.open) flush('tasks/' + S.open);
+  put('tasks', { ...cur(), title: v.title || t.title, desc: v.desc, ver: verPush(cur()) });
+  if (document.activeElement?.blur) document.activeElement.blur();
+  vrd.close(); if (dd.open) fillDetail(true); if (ms.open) msFill(true);
+  toast('Frühere Fassung zurückgeholt', undoOf([before]));
+});
+$('#vrClose').onclick = () => vrd.close();
+$('#dVer').onclick = openVer;
 $('#dDel').onclick = () => { const t = cur(); if (!t) return; const id = t.id; dd.close(); delTask(id); };
 $('#dClose').onclick = () => dd.close();
 dd.addEventListener('click', e => { if (e.target === dd) dd.close(); });
@@ -1418,7 +1618,7 @@ function loadFile(f) {
   fileCache.set(f.id, p); p.catch(() => fileCache.delete(f.id));
   return p;
 }
-const fileUsed = id => all().some(t => notesOf(t).some(n => n.file?.id === id)) || [...ARC.tasks.values()].some(t => notesOf(t).some(n => n.file?.id === id));
+const fileUsed = id => all().some(t => notesOf(t).some(n => n.file?.id === id)) || [...ARC.tasks.values()].some(t => notesOf(t).some(n => n.file?.id === id)) || trFiles().has(id);
 function gcFiles(files) {
   const fs0 = files.filter(f => f?.id); if (!fs0.length) return;
   setTimeout(() => { if (!fs || !S.uid) return; for (const f of fs0) if (!fileUsed(f.id)) for (let i = 0; i < (f.n || 1); i++) fb.deleteDoc(fileRef(f.id, i)).catch(() => {}); }, 9000);
@@ -1458,8 +1658,9 @@ async function notesClick(e, t0) {
   const a = e.target.closest('[data-note]'), li = e.target.closest('[data-nid]'), t = t0 || cur(); if (!a || !li || !t) return;
   const n = notesOf(t).find(x => x.id === li.dataset.nid); if (!n) return;
   if (a.dataset.note === 'del') {
-    const before = copy(t); put('tasks', { ...t, notes: notesOf(t).filter(x => x.id !== n.id) });
-    toast('Kommentar gelöscht', undoOf([before])); if (n.file) gcFiles([n.file]); return;
+    const before = copy(t), gid = trashAdd('note', 'Kommentar zu „' + t.title + '“', { notes: [{ tid: t.id, n: copy(n) }] });
+    put('tasks', { ...t, notes: notesOf(t).filter(x => x.id !== n.id) });
+    toast('Kommentar gelöscht', undoTr([before], gid)); return;
   }
   if (a.dataset.note === 'file' && n.file) {
     a.classList.add('busy');
@@ -1502,11 +1703,27 @@ $('#pf').addEventListener('submit', e => {
   } else { const p = createProject(name, color, { parent, sections, ...(pre ? { pre } : {}), ...(okIcon(icon) ? { icon } : {}) }); go({ k: 'proj', id: p.id }); }
   toolsKey = ''; pdlg.close(); renderMain();
 });
+// Projekt löschen: Mit Aufgaben fragt Häkchen, ob die Aufgaben mitgehen oder in den Eingang wandern.
+// Beides landet im Papierkorb (30 Tage) und lässt sich auch direkt über „Rückgängig“ zurückholen.
 $('#pDel').onclick = async () => {
-  const p = pEdit; if (!p) return; pdlg.close(); const ts = all().filter(t => t.project === p.id);
-  if (!await ask('Projekt „' + p.name + '“' + (ts.length ? ' und ' + ts.length + (ts.length === 1 ? ' Aufgabe' : ' Aufgaben') : '') + ' löschen?')) return;
-  for (const c of projList()) if (c.parent === p.id) put('projects', { ...c, parent: null });
-  for (const t of ts) remove('tasks', t.id); remove('projects', p.id); go({ k: 'inbox' });
+  const p = pEdit; if (!p) return; pdlg.close();
+  const ts = all().filter(t => t.project === p.id), real = ts.filter(t => !isPcT(t)), kidsP = projList().filter(c => c.parent === p.id);
+  let mode = 'all';
+  if (real.length) {
+    $('#sxT').textContent = 'Projekt „' + p.name + '“ löschen?';
+    $('#sxMsg').textContent = 'Darin ' + (real.length === 1 ? 'liegt 1 Aufgabe' : 'liegen ' + real.length + ' Aufgaben') + '. Was soll mit ' + (real.length === 1 ? 'ihr' : 'ihnen') + ' passieren? Das Projekt bleibt 30 Tage im Papierkorb.';
+    $('#sxKeep').textContent = real.length === 1 ? 'Aufgabe in den Eingang verschieben' : 'Aufgaben in den Eingang verschieben'; $('#sxAll').textContent = real.length === 1 ? 'Mit der Aufgabe löschen' : 'Mit allen ' + real.length + ' Aufgaben löschen';
+    sx.returnValue = ''; sx.showModal(); $('#sxKeep').focus();
+    mode = await new Promise(res => sx.addEventListener('close', () => res(sx.returnValue), { once: true }));
+    if (!mode) return;
+  } else if (!await ask('Projekt „' + p.name + '“ löschen? Es bleibt 30 Tage im Papierkorb.')) return;
+  const keep = mode === 'keep', move = keep ? real : [], gone = keep ? ts.filter(isPcT) : ts;
+  const gid = trashAdd('proj', 'Projekt „' + p.name + '“' + (!keep && real.length ? ' mit ' + nAuf(real.length) : ''), { projects: [copy(p)], kids: kidsP.length ? { [p.id]: kidsP.map(c => c.id) } : {}, tasks: gone.map(copy), moved: move.map(t => ({ id: t.id, project: p.id, section: t.section || null, from: 'inbox' })) });
+  for (const c of kidsP) put('projects', { ...c, parent: null });
+  for (const t of gone) remove('tasks', t.id);
+  for (const t of move) put('tasks', { ...t, project: 'inbox', section: null });
+  remove('projects', p.id); toolsKey = ''; go({ k: 'inbox' });
+  toast(keep ? 'Projekt gelöscht, ' + nAuf(move.length) + ' im Eingang' : 'Projekt gelöscht', { label: 'Rückgängig', fn: () => { if (gid) trashRestore(gid); } });
 };
 
 /* ---------- Abschnitte ---------- */
@@ -1547,11 +1764,12 @@ async function delSec(pid, sid) {
     mode = await new Promise(res => sx.addEventListener('close', () => res(sx.returnValue), { once: true }));
     if (!mode) return;
   }
-  const pBefore = copy(p), tBefore = ts.map(copy);
+  const pBefore = copy(p), tBefore = ts.map(copy), si = secsOf(p).findIndex(x => x.id === sid);
+  const gid = trashAdd('sec', 'Abschnitt „' + sc.name + '“' + (mode === 'all' && ts.length ? ' mit ' + nAuf(ts.length) : '') + ' in ' + p.name, { sec: { pid: p.id, s: { id: sc.id, name: sc.name }, i: si }, tasks: mode === 'all' ? tBefore : [], moved: mode === 'all' ? [] : ts.map(t => ({ id: t.id, project: p.id, section: sid, from: p.id })) });
   setSecs(p, secsOf(p).filter(x => x.id !== sid));
-  if (mode === 'all') { for (const t of ts) remove('tasks', t.id); gcFiles(ts.flatMap(o => notesOf(o).map(n => n.file).filter(Boolean))); } else for (const t of ts) put('tasks', { ...t, section: null });
+  if (mode === 'all') { for (const t of ts) remove('tasks', t.id); } else for (const t of ts) put('tasks', { ...t, section: null });
   toolsKey = ''; renderMain();
-  toast(mode === 'all' && ts.length ? 'Abschnitt und ' + (ts.length === 1 ? '1 Aufgabe' : ts.length + ' Aufgaben') + ' gelöscht' : 'Abschnitt gelöscht', { label: 'Rückgängig', fn: () => { put('projects', pBefore); for (const o of tBefore) put('tasks', o); toolsKey = ''; renderMain(); } });
+  toast(mode === 'all' && ts.length ? 'Abschnitt und ' + (ts.length === 1 ? '1 Aufgabe' : ts.length + ' Aufgaben') + ' gelöscht' : 'Abschnitt gelöscht', { label: 'Rückgängig', fn: () => { put('projects', pBefore); for (const o of tBefore) put('tasks', o); if (gid) trashDrop(gid); toolsKey = ''; renderMain(); } });
 }
 
 /* ---------- Bestätigen ---------- */
@@ -1577,22 +1795,22 @@ async function wipeAll(full = false) {
   const files = new Map(); for (const t of [...live, ...arc]) for (const x of notesOf(t)) if (x.file?.id) files.set(x.file.id, x.file.n || 1);
   const fl = files.size ? ', mit ' + pl(files.size, 'Datei', 'Dateien') : '';
   const what = [projs.length && pl(projs.length, 'Projekt', 'Projekte'), n && pl(n, 'Aufgabe', 'Aufgaben')].filter(Boolean).join(' und ') || 'Die Projekt-Kommentare';
-  if (full) { if (!await ask(`Alles endgültig löschen: ${what}, offen und erledigt${fl}? Übrig bleibt ein leerer Eingang.`, 'Alles löschen')) return; }
-  else if (!await ask(`Alle ${fmtN(n)} Aufgaben endgültig löschen, offene und erledigte${fl}? Projekte bleiben.`, 'Alle löschen')) return;
+  if (full) { if (!await ask(`Alles löschen: ${what}, offen und erledigt${fl}? Übrig bleibt ein leerer Eingang. Der Papierkorb hebt alles 30 Tage auf.`, 'Alles löschen')) return; }
+  else if (!await ask(`Alle ${fmtN(n)} Aufgaben löschen, offene und erledigte${fl}? Projekte bleiben. Der Papierkorb hebt sie 30 Tage auf.`, 'Alle löschen')) return;
   // Zweite Rückfrage, weil sich das nicht rückgängig machen lässt
   const one = !projs.length && n === 1;
-  if (!await ask(`Wirklich? ${full ? what : pl(n, 'Aufgabe', 'Aufgaben')} ${one ? 'wird' : 'werden'} gelöscht und ${one ? 'lässt' : 'lassen'} sich nicht wiederherstellen.`, 'Endgültig löschen', 900)) return;
+  if (!await ask(`Wirklich? ${full ? what : pl(n, 'Aufgabe', 'Aufgaben')} ${one ? 'verschwindet' : 'verschwinden'} aus allen Listen. Zurück nur über den Papierkorb, 30 Tage lang.`, 'Löschen', 900)) return;
   wiping = true;
   try {
     if (dd.open) dd.close(); if (ms.open) ms.close(); if (pcd.open) pcd.close();
+    // Erst in den Papierkorb (30 Tage), die Anhänge bleiben so lange liegen
+    const gid = trashAdd('wipe', full ? 'Alles: ' + what : 'Alle Aufgaben (' + fmtN(n) + ')', { tasks: live.map(copy), arc: arc.map(copy), projects: projs.map(copy) });
     const refs = live.map(t => fb.doc(fs, 'users', S.uid, 'tasks', t.id));
     for (const p of projs) refs.push(fb.doc(fs, 'users', S.uid, 'projects', p.id));
     for (const cid of Object.keys(ARC.idx)) refs.push(arcRef(cid));
-    for (const [id, k] of files) for (let i = 0; i < k; i++) refs.push(fileRef(id, i));
     const drop = (c, id) => { const k = c + '/' + id; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); };
     for (const t of live) { S.tasks.delete(t.id); drop('tasks', t.id); S.sel?.delete(t.id); }
     for (const p of projs) { S.projects.delete(p.id); drop('projects', p.id); }
-    for (const id of files.keys()) fileCache.delete(id);
     for (let i = 0; i < refs.length; i += 450) {
       const b = fb.writeBatch(fs); for (const r of refs.slice(i, i + 450)) b.delete(r);
       if (i + 450 >= refs.length) b.set(arcIdxRef(), { chunks: {} });
@@ -1600,51 +1818,148 @@ async function wipeAll(full = false) {
     }
     resetArc(); ARC.idxReady = true; ARC.loaded = true;
     if (full) toolsKey = '';
-    bump(); render(); toast(full ? 'Alles gelöscht' : pl(n, 'Aufgabe', 'Aufgaben') + ' gelöscht');
+    bump(); render(); toast(full ? 'Alles gelöscht' : pl(n, 'Aufgabe', 'Aufgaben') + ' gelöscht', gid ? { label: 'Rückgängig', fn: () => trashRestore(gid) } : null);
   } finally { wiping = false; }
 }
+
+/* ---------- Papierkorb (Ansicht) ---------- */
+const trd = $('#trd');
+const TRI = { task: I.check, proj: I.proj || I.browse, sec: I.sec, note: I.note, wipe: I.trash, import: I.imp };
+const trAgo = at => { const d = Math.floor((Date.now() - at) / 864e5); return d <= 0 ? 'heute' : d === 1 ? 'gestern' : 'vor ' + d + ' Tagen'; };
+function trFill() {
+  const xs = trList();
+  $('#trL').innerHTML = xs.length ? xs.map(e => {
+    const left = Math.max(1, TR_DAYS - Math.floor((Date.now() - e.at) / 864e5));
+    return `<li data-tid="${esc(e.id)}"><span class="tri">${TRI[e.k] || I.trash}</span><span class="trt"><b>${esc(e.t)}</b><small>Gelöscht ${trAgo(e.at)} · noch ${left === 1 ? '1 Tag' : left + ' Tage'}</small></span><button type="button" class="sec" data-tr="back">Zurückholen</button><button type="button" class="trx" data-tr="del" aria-label="Endgültig löschen" title="Endgültig löschen">${I.x}</button></li>`;
+  }).join('') : '<li class="tre">Der Papierkorb ist leer.</li>';
+  $('#trEmpty').hidden = !xs.length;
+}
+function openTrash() { document.body.classList.remove('nav'); trFill(); if (!trd.open) trd.showModal(); }
+$('#trL').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tr]'), li = e.target.closest('[data-tid]'); if (!b || !li) return;
+  const id = li.dataset.tid, h = TR.docs.get(id); if (!h) return;
+  if (b.dataset.tr === 'back') { b.disabled = true; if (!await trashRestore(id)) b.disabled = false; trFill(); }
+  else if (await ask('„' + h.t + '“ endgültig löschen? Das lässt sich nicht mehr rückgängig machen.', 'Endgültig löschen')) trashDrop(id, true);
+});
+$('#trEmpty').onclick = async () => {
+  const xs = trList(); if (!xs.length) return;
+  if (!await ask('Papierkorb leeren? ' + (xs.length === 1 ? 'Der Eintrag ist' : 'Alle ' + xs.length + ' Einträge sind') + ' danach endgültig weg.', 'Leeren')) return;
+  if (!await ask('Wirklich? Das lässt sich nicht rückgängig machen.', 'Endgültig leeren', 900)) return;
+  for (const e of xs) trashDrop(e.id, true);
+};
+$('#trClose').onclick = () => trd.close();
 
 /* ---------- Sicherung ---------- */
 const bk = $('#bk');
 const exportJSON = async () => { await loadArchive(); return JSON.stringify({ app: 'haekchen', version: 1, exported: new Date().toISOString(), projects: projList().map(copy), tasks: [...all(), ...arcOnly()].map(copy) }, null, 1); };
 $('#bkBtn').onclick = () => { $('#bkMsg').textContent = ''; $('#bkIn').value = ''; $('#bkFile').value = ''; document.body.classList.remove('nav'); bk.showModal(); };
 $('#bkClose').onclick = () => bk.close();
-$('#bkDl').onclick = async () => {
-  const url = URL.createObjectURL(new Blob([await exportJSON()], { type: 'application/json' }));
-  const a = document.createElement('a'); a.href = url; a.download = 'haekchen-sicherung-' + today() + '.json'; document.body.append(a); a.click(); a.remove();
+function dlFile(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+$('#bkDl').onclick = async () => {
+  dlFile(await exportJSON(), 'haekchen-sicherung-' + today() + '.json');
 };
 $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(await exportJSON()); $('#bkMsg').textContent = 'In die Zwischenablage kopiert.'; } catch { $('#bkMsg').textContent = 'Kopieren hat nicht geklappt. Nimm den Download.'; } };
 $('#bkFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#bkIn').value = await f.text(); };
 function normT(o) {
   if (!o || typeof o.title !== 'string' || !o.title.trim()) return null;
-  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, deadline: isDate(o.deadline) ? o.deadline : null, ...(okPre(o.pre) ? { pre: o.pre } : {}), ...(typeof o.lastDone === 'number' ? { lastDone: o.lastDone } : {}), ...(histOf(o).length ? { hist: histOf(o) } : {}), ...(remsOf(o).length ? { rem: remsOf(o).map(r => r.at ? { id: r.id, at: r.at } : { id: r.id, min: r.min }) } : {}), notes: normNotes(o.notes) };
+  return { id: okId(o.id) ? o.id : uid(), title: o.title.slice(0, 500), desc: typeof o.desc === 'string' ? o.desc.slice(0, 5000) : '', project: okId(o.project) ? o.project : 'inbox', section: okId(o.section) ? o.section : null, prio: [1, 2, 3, 4].includes(o.prio) ? o.prio : 4, due: isDate(o.due) ? o.due : null, time: typeof o.time === 'string' && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null, recur: normR(o.recur), labels: Array.isArray(o.labels) ? o.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 40)).slice(0, 20) : [], done: !!o.done, doneAt: typeof o.doneAt === 'number' ? o.doneAt : null, parent: okId(o.parent) ? o.parent : null, order: typeof o.order === 'number' ? o.order : Date.now(), created: typeof o.created === 'number' ? o.created : null, deadline: isDate(o.deadline) ? o.deadline : null, ...(okPre(o.pre) ? { pre: o.pre } : {}), ...(typeof o.lastDone === 'number' ? { lastDone: o.lastDone } : {}), ...(histOf(o).length ? { hist: histOf(o) } : {}), ...(remsOf(o).length ? { rem: remsOf(o).map(r => r.at ? { id: r.id, at: r.at } : { id: r.id, min: r.min }) } : {}), ...(verOf(o).length ? { ver: verOf(o).slice(-VER_MAX).map(v => ({ at: v.at, title: String(v.title || '').slice(0, 500), desc: String(v.desc || '').slice(0, 5000) })) } : {}), notes: normNotes(o.notes) };
 }
 function normP(o) {
   if (!o || typeof o.name !== 'string' || !o.name.trim() || !okId(o.id)) return null;
   const sections = Array.isArray(o.sections) ? o.sections.filter(x => x && okId(x.id) && typeof x.name === 'string' && x.name.trim()).slice(0, 100).map(x => ({ id: x.id, name: x.name.trim().slice(0, 60) })) : [];
   return { id: o.id, name: o.name.trim().slice(0, 60), color: okColor(o.color), order: typeof o.order === 'number' ? o.order : Date.now(), parent: okId(o.parent) && o.parent !== o.id ? o.parent : null, sections, ...(o.archived ? { archived: true } : {}), ...(okIcon(o.icon) ? { icon: o.icon } : {}), ...(o.fav === true ? { fav: true } : {}), ...(okPre(o.pre) && o.pre ? { pre: o.pre } : {}), ...(typeof o.desc === 'string' && o.desc.trim() ? { desc: o.desc.slice(0, 5000) } : {}) };
 }
-$('#bkGo').onclick = async () => {
-  const m = $('#bkMsg'); let d; try { d = JSON.parse($('#bkIn').value); } catch { m.textContent = 'Das ist kein gültiges JSON.'; return; }
+// Sicherung einspielen (Datei, eingefügter Text oder automatische Sicherung). Vorher zeigt Häkchen, was neu ist und was
+// sich hier inzwischen geändert hat. „Nur Neues ergänzen“ lässt Vorhandenes in Ruhe; „Alles übernehmen“ setzt es auf den
+// Stand der Sicherung zurück und legt den jetzigen Stand vorher in den Papierkorb.
+async function importBackup(d, say, src = 'Sicherung') {
   const ps = (Array.isArray(d?.projects) ? d.projects : []).map(normP).filter(Boolean), ts = (Array.isArray(d?.tasks) ? d.tasks : []).map(normT).filter(Boolean);
-  if (!ps.length && !ts.length) { m.textContent = 'Keine Projekte oder Aufgaben gefunden.'; return; }
+  if (!ps.length && !ts.length) { say('Keine Projekte oder Aufgaben gefunden.'); return false; }
+  if (!fs || !S.uid || !S.loaded) { say('Noch nicht verbunden. Versuch es gleich noch einmal.'); return false; }
+  if (ARC.idxReady) await loadArchive();
+  // Vergleich nach derselben Aufbereitung wie beim Einlesen, sonst zählen reine Formatunterschiede als „geändert“
+  const known = id => S.tasks.get(id) || ARC.tasks.get(id), same = (x, y, n) => { const a = n(x); return !!a && stab(strip(a)) === stab(strip(y)); };
+  const newT = ts.filter(t => !known(t.id)), chT = ts.filter(t => known(t.id) && !same(known(t.id), t, normT));
+  const newP = ps.filter(p => !S.projects.has(p.id)), chP = ps.filter(p => S.projects.has(p.id) && !same(S.projects.get(p.id), p, normP));
+  const nNew = newT.length + newP.length, nCh = chT.length + chP.length;
+  const both = (np, nt) => [np && pl(np, 'Projekt', 'Projekte'), nt && pl(nt, 'Aufgabe', 'Aufgaben')].filter(Boolean).join(' und ');
+  if (!nNew && !nCh) { say('Alles aus der ' + src + ' ist hier schon genau so vorhanden.'); return false; }
+  let mode = 'keep';
+  if (nCh) {
+    $('#sxT').textContent = src + ' einspielen?';
+    $('#sxMsg').textContent = (nNew ? both(newP.length, newT.length) + ' ' + (nNew === 1 ? 'ist' : 'sind') + ' neu. ' : 'Nichts davon ist neu. ') + both(chP.length, chT.length) + ' ' + (nCh === 1 ? 'ist' : 'sind') + ' hier inzwischen anders als in der ' + src + '. „Alles übernehmen“ stellt den Stand der ' + src + ' wieder her; der jetzige Stand kommt in den Papierkorb.';
+    $('#sxKeep').textContent = nNew ? 'Nur Neues ergänzen (' + nNew + ')' : 'Nur Neues ergänzen'; $('#sxKeep').hidden = !nNew;
+    $('#sxAll').textContent = 'Alles übernehmen (' + nCh + ' zurücksetzen)';
+    sx.returnValue = ''; sx.showModal(); (nNew ? $('#sxKeep') : sx.querySelector('.sec')).focus();
+    mode = await new Promise(res => sx.addEventListener('close', () => res(sx.returnValue), { once: true }));
+    $('#sxKeep').hidden = false;
+    if (!mode) { say(''); return false; }
+  } else if (!await ask(both(newP.length, newT.length) + ' aus der ' + src + ' hinzufügen? Vorhandenes bleibt, wie es ist.', 'Hinzufügen', 0, 'Abbrechen')) { say(''); return false; }
+  const all2 = mode === 'all', takeT = all2 ? [...newT, ...chT] : newT, takeP = all2 ? [...newP, ...chP] : newP;
+  if (all2 && nCh) trashAdd('import', 'Stand vor dem Einspielen: ' + both(chP.length, chT.length), { tasks: chT.filter(t => S.tasks.has(t.id)).map(t => copy(S.tasks.get(t.id))), arc: chT.filter(t => !S.tasks.has(t.id)).map(t => copy(ARC.tasks.get(t.id))), projects: chP.map(p => copy(S.projects.get(p.id))) });
   // Lange Erledigtes kommt direkt ins Archiv, der Rest in die Live-Liste.
   const cut = Date.now() - ARC_AGE, byId = new Map(ts.map(t => [t.id, t])), memo = new Map();
   const old = t => { if (memo.has(t.id)) return memo.get(t.id); memo.set(t.id, false); const r = t.done && (t.doneAt || 0) < cut && (!t.parent || !byId.has(t.parent) || old(byId.get(t.parent))); memo.set(t.id, r); return r; };
-  const toArc = ts.filter(t => old(t) && !S.tasks.has(t.id)), arcIds = new Set(toArc.map(t => t.id)), live = ts.filter(t => !arcIds.has(t.id));
-  const items = [...ps.map(o => ['projects', o]), ...live.map(o => ['tasks', o])];
-  m.textContent = 'Importiere …';
+  const toArc = takeT.filter(t => old(t) && !S.tasks.has(t.id)), arcIds = new Set(toArc.map(t => t.id)), live = takeT.filter(t => !arcIds.has(t.id));
+  const items = [...takeP.map(o => ['projects', o]), ...live.map(o => ['tasks', o])];
+  say('Spiele ein …');
   try {
     if (toArc.length) { await loadArchive(); await addToArchive(toArc.filter(t => !ARC.tasks.has(t.id) || JSON.stringify(ARC.tasks.get(t.id)) !== JSON.stringify(t)), false); }
     for (let i = 0; i < items.length; i += 400) {
       const b = fb.writeBatch(fs);
-      for (const [col, o] of items.slice(i, i + 400)) { mapOf(col).set(o.id, o); bump(); b.set(fb.doc(fs, 'users', S.uid, col, o.id), strip(o)); }
+      for (const [col, o] of items.slice(i, i + 400)) { const k = col + '/' + o.id; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); mapOf(col).set(o.id, o); bump(); b.set(fb.doc(fs, 'users', S.uid, col, o.id), strip(o)); }
       b.commit().catch(fail);
     }
-    render(); m.textContent = ps.length + ' Projekte und ' + ts.length + ' Aufgaben importiert.'; $('#bkIn').value = '';
-  } catch (e) { fail(e); m.textContent = 'Import fehlgeschlagen.'; }
+    toolsKey = ''; render(); say((both(takeP.length, takeT.length) || 'Nichts') + ' übernommen.' + (all2 && nCh ? ' Der vorige Stand liegt im Papierkorb.' : ''));
+    return true;
+  } catch (e) { fail(e); say('Einspielen fehlgeschlagen.'); return false; }
+}
+$('#bkGo').onclick = async () => {
+  const m = $('#bkMsg'); let d; try { d = JSON.parse($('#bkIn').value); } catch { m.textContent = 'Das ist kein gültiges JSON.'; return; }
+  if (await importBackup(d, t => { m.textContent = t; })) $('#bkIn').value = '';
 };
+
+/* ---------- Automatische Sicherungen ---------- */
+// Schreibt die GitHub Action .github/backup/backup.mjs nach backups/<uid>/days (Kopf) und …/parts (Inhalt in Stücken).
+// Hier nur ansehen, herunterladen und einspielen (mit Vorschau, siehe importBackup). Gelesen wird nur, solange das Fenster offen ist.
+const asd = $('#asd'); let asUn = null, asList = [];
+const asDay = x => { const d = new Date(x.at); return WDA[d.getDay()] + ' ' + d.getDate() + '. ' + monS(d.getMonth()) + ', ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ' Uhr'; };
+const DLI = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>';
+function asFill(msg) {
+  $('#asSt').textContent = msg || '';
+  $('#asL').innerHTML = asList.map(x => `<li data-day="${esc(x.id)}"><span class="tri">${BXI}</span><span class="trt"><b>${esc(asDay(x))}</b><small>${esc(pl(x.n?.tasks || 0, 'Aufgabe', 'Aufgaben') + ' · ' + pl(x.n?.projects || 0, 'Projekt', 'Projekte'))}</small></span><button type="button" class="sec" data-as="get">Einspielen</button><button type="button" class="trx" data-as="dl" aria-label="Herunterladen" title="Herunterladen">${DLI}</button></li>`).join('');
+}
+function openAuto() {
+  if (!fs || !S.uid) return;
+  document.body.classList.remove('nav'); asList = []; asFill('Lade …'); if (!asd.open) asd.showModal();
+  asUn?.(); asUn = fb.onSnapshot(fb.collection(fs, 'backups', S.uid, 'days'), snap => {
+    asList = snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(x => typeof x.at === 'number').sort((a, b) => b.at - a.at);
+    asFill(asList.length ? '' : 'Noch keine automatische Sicherung. Sie läuft jede Nacht, sobald in GitHub das Secret FIREBASE_SA eingerichtet ist (siehe README).');
+  }, e => asFill(e?.code === 'permission-denied' ? 'Die Firebase-Regel für die Sicherungen fehlt noch. Tippe auf „Firebase-Regeln kopieren“, füge sie in Firebase unter Firestore → Regeln ein und veröffentliche sie.' : 'Gerade nicht erreichbar. Später noch einmal.'));
+}
+asd.addEventListener('close', () => { asUn?.(); asUn = null; });
+async function asData(x) {
+  const ds = await Promise.all(Array.from({ length: x.parts || 0 }, (_, i) => fb.getDoc(fb.doc(fs, 'backups', S.uid, 'parts', x.id + '~' + i))));
+  if (!ds.length || ds.some(d => !d.exists())) throw new Error('unvollständig');
+  return JSON.parse(ds.map(d => d.data().d || '').join(''));
+}
+$('#asL').addEventListener('click', async e => {
+  const b = e.target.closest('[data-as]'), li = e.target.closest('[data-day]'); if (!b || !li) return;
+  const x = asList.find(y => y.id === li.dataset.day); if (!x) return;
+  b.disabled = true; $('#asSt').textContent = 'Lade die Sicherung …';
+  try {
+    const d = await asData(x);
+    if (b.dataset.as === 'dl') { dlFile(JSON.stringify(d, null, 1), 'haekchen-sicherung-auto-' + x.id + '.json'); $('#asSt').textContent = ''; }
+    else await importBackup(d, t => { $('#asSt').textContent = t; }, 'Sicherung vom ' + asDay(x).replace(/, .*/, ''));
+  } catch { $('#asSt').textContent = 'Die Sicherung lässt sich gerade nicht laden. Später noch einmal.'; }
+  b.disabled = false;
+});
+$('#asRules').onclick = async () => { if (!await shCopy(SHRULES, 'Regeln')) toast('Kopieren ging nicht. Die Regeln stehen auch in firestore.rules im Projekt.'); else toast('Regeln kopiert. In Firebase unter Firestore → Regeln einfügen und veröffentlichen.'); };
+$('#asClose').onclick = () => asd.close();
 
 /* ---------- Aus Todoist übernehmen ---------- */
 // Holt erledigte Aufgaben, Kommentare, Anhänge und Farben über die Todoist-API.
@@ -2091,8 +2406,10 @@ $('#tdBtn').onclick = tdOpen;
 /* ---------- Wischen auf dem Handy ---------- */
 // Was beim Wischen passiert, stellst du in den Einstellungen ein (Standard: rechts löschen, links Datum). Der Inhalt folgt dem Finger und federt zurück.
 const SWT = 80; let sw = null, swipedAt = 0, swRaf = 0;
+// Löschen per Wischen braucht einen deutlich längeren Weg (knapp die halbe Zeilenbreite), damit es nicht aus Versehen passiert
+const swThr = (a, li) => a === 'del' ? Math.round(Math.min(Math.max(150, li.offsetWidth * 0.45), li.offsetWidth * 0.55)) : SWT;
 const listEl = $('#list');
-const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw, dir = s.dx > 0 ? 'r' : 'l', a = swAct(dir), ab = Math.abs(s.dx), st = s.li.style; st.setProperty('--sx', s.dx + 'px'); st.setProperty('--sa', ab + 'px'); st.setProperty('--sp', Math.min(1, ab / SWT).toFixed(3)); if (s.li.dataset.sw !== dir) { s.li.dataset.sw = dir; s.li.dataset.swl = a === 'none' ? '' : SWA[a][0]; st.setProperty('--sw-c', SWA[a][1]); s.cap.hidden = a === 'none'; s.cap.innerHTML = SWI[a] || ''; } const arm = a !== 'none' && ab > SWT; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
+const swPaint = () => { swRaf = 0; if (!sw || !sw.on) return; const s = sw, dir = s.dx > 0 ? 'r' : 'l', a = swAct(dir), ab = Math.abs(s.dx), st = s.li.style; st.setProperty('--sx', s.dx + 'px'); st.setProperty('--sa', ab + 'px'); const T = swThr(a, s.li); st.setProperty('--sp', Math.min(1, ab / T).toFixed(3)); if (s.li.dataset.sw !== dir) { s.li.dataset.sw = dir; s.li.dataset.swl = a === 'none' ? '' : SWA[a][0]; st.setProperty('--sw-c', SWA[a][1]); s.cap.hidden = a === 'none'; s.cap.innerHTML = SWI[a] || ''; } const arm = a !== 'none' && ab > T; if (arm !== s.li.classList.contains('arm')) { s.li.classList.toggle('arm', arm); if (arm) try { navigator.vibrate?.(8); } catch {} } };
 listEl.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' || !e.isPrimary || S.sel || document.body.dataset.lay === 'board') return;
   const li = e.target.closest('li.task[data-id]'); if (!li || e.target.closest('a[href],.fold') || li.classList.contains('swback')) return;
@@ -2127,7 +2444,7 @@ function swRelease(li, to, done) {
 const swEnd = e => {
   if (!sw || e.pointerId !== sw.pid) return; const s = sw; sw = null; cancelAnimationFrame(swRaf); swRaf = 0; if (!s.on) return;
   swipedAt = Date.now();
-  const a = swAct(s.dx > 0 ? 'r' : 'l'), go = e.type === 'pointerup' && Math.abs(s.dx) > SWT && a !== 'none';
+  const a = swAct(s.dx > 0 ? 'r' : 'l'), go = e.type === 'pointerup' && Math.abs(s.dx) > swThr(a, s.li) && a !== 'none';
   if (go && (a === 'done' || a === 'del')) {
     // Inhalt ganz hinausschieben und die Zeile dann ausblenden, ohne Zurückspringen (Löschen lässt sich über „Rückgängig“ zurückholen)
     const li = s.li, full = li.offsetWidth + s.el + s.er; li.classList.add('swback', 'swdone'); li.classList.remove('arm'); requestAnimationFrame(() => { li.style.setProperty('--sx', (s.dx > 0 ? 1 : -1) * full + 'px'); li.style.setProperty('--sa', full + 'px'); });
@@ -2580,8 +2897,10 @@ selbar.addEventListener('click', async e => {
   else if (k === 'del') {
     mnHeld = null; const tops = selTops(), n = tops.reduce((a, t) => a + 1 + descOf(t.id).length, 0);
     if (!(await ask(n === 1 ? 'Diese Aufgabe löschen?' : n + ' Aufgaben löschen?'))) return;
-    const list = tops.flatMap(t => [t, ...descOf(t.id)]).map(copy); for (const o of list) remove('tasks', o.id);
-    selEnd(); toast(nAuf(list.length) + ' gelöscht', undoOf(list)); gcFiles(list.flatMap(o => notesOf(o).map(x => x.file).filter(Boolean)));
+    const list = tops.flatMap(t => [t, ...descOf(t.id)]).map(copy);
+    const gid = trashAdd('task', list.length === 1 ? 'Aufgabe „' + list[0].title + '“' : nAuf(list.length) + ' (Mehrfachauswahl)', { tasks: list });
+    for (const o of list) remove('tasks', o.id);
+    selEnd(); toast(nAuf(list.length) + ' gelöscht', undoTr(list, gid));
   }
 });
 document.addEventListener('keydown', e => {
@@ -3078,6 +3397,11 @@ service cloud.firestore {
     // Jede Person sieht und ändert nur ihre eigenen Daten unter users/<ihre ID>/…
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // Automatische Sicherungen: schreibt nur die GitHub Action (Dienstkonto). Die App darf sie lesen,
+    // aber nicht ändern oder löschen, auch nicht mit deinem Passwort.
+    match /backups/{uid}/{document=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
     }
     // Teilen per Kurzbefehl: In die Ablage darf auch ohne Anmeldung etwas gelegt werden,
     // aber nur mit dem geheimen Schlüssel, den Häkchen unter users/<ID>/meta/share speichert.
@@ -3684,6 +4008,7 @@ function msFill(force) {
   // Menü
   const f = ms2 => { const d = new Date(ms2); return d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); };
   $('#msMenu [data-mm="done"]').textContent = t.done ? 'Wieder öffnen' : 'Erledigen';
+  { const vb = $('#msMenu [data-mm="ver"]'), n = verOf(t).length; vb.hidden = !n; vb.textContent = 'Frühere Fassungen (' + n + ')'; }
   $('#msMeta').textContent = [t.created ? 'Erstellt am ' + f(t.created) : '', t.done && t.doneAt ? 'Erledigt am ' + f(t.doneAt) : '', t.recur && t.lastDone ? 'Zuletzt erledigt am ' + f(t.lastDone) : ''].filter(Boolean).join(' · ');
 }
 function msDescView(t) {
@@ -3767,6 +4092,7 @@ $('#msMenu').addEventListener('click', e => {
   if (k === 'done') $('#msChk').click();
   else if (k === 'sub') msSubEdit(true);
   else if (k === 'del') { msSheet.hide(); delTask(t.id); }
+  else if (k === 'ver') openVer();
 });
 ms.addEventListener('click', e => {
   if (!$('#msMenu').hidden && !e.target.closest('#msMenu,#msMore')) { $('#msMenu').hidden = true; $('#msMore').setAttribute('aria-expanded', 'false'); }

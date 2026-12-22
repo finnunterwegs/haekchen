@@ -147,6 +147,7 @@ try { if (sessionStorage.getItem('hk.ptr')) { sessionStorage.removeItem('hk.ptr'
 
 <dialog id="dd" aria-label="Aufgabe bearbeiten">
  <div class="dh"><div class="crumb" id="dCrumb"></div>
+  <button class="ib" type="button" id="dVer" aria-label="Frühere Fassungen" title="Frühere Fassungen" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 102.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 8v4.5l3 2"/></svg></button>
   <button class="ib" type="button" id="dDel" aria-label="Aufgabe löschen" title="Löschen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
   <button class="ib" type="button" id="dClose" aria-label="Schließen" title="Schließen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
  </div>
@@ -192,6 +193,7 @@ try { if (sessionStorage.getItem('hk.ptr')) { sessionStorage.removeItem('hk.ptr'
   <div class="msmenu" id="msMenu" role="menu" hidden>
    <button type="button" role="menuitem" data-mm="done"></button>
    <button type="button" role="menuitem" data-mm="sub">Unteraufgabe hinzufügen</button>
+   <button type="button" role="menuitem" data-mm="ver" hidden>Frühere Fassungen</button>
    <button type="button" role="menuitem" data-mm="del" class="bad">Aufgabe löschen</button>
    <p id="msMeta"></p>
   </div>
@@ -340,13 +342,41 @@ try { if (sessionStorage.getItem('hk.ptr')) { sessionStorage.removeItem('hk.ptr'
  </form>
 </dialog>
 
+<dialog id="vrd" aria-label="Frühere Fassungen">
+ <div class="pad">
+  <h3>Frühere Fassungen</h3>
+  <p>Titel und Beschreibung, wie sie vor einer Bearbeitung waren. Zurückholen hebt den jetzigen Stand ebenfalls auf.</p>
+  <ul id="vrL" class="vrl"></ul>
+  <div class="row"><button type="button" class="pri" id="vrClose">Fertig</button></div>
+ </div>
+</dialog>
+
+<dialog id="asd" aria-label="Automatische Sicherungen">
+ <div class="pad">
+  <h3>Automatische Sicherungen</h3>
+  <p>Jede Nacht legt GitHub eine Sicherung aller Projekte und Aufgaben in deiner Firebase-Datenbank ab und hebt sie 30 Tage auf. Die App kann sie nur lesen. Löschen kann sie niemand von hier aus, auch nicht mit deinem Passwort. Anhänge sind nicht dabei.</p>
+  <p class="hint" id="asSt"></p>
+  <ul id="asL" class="trl"></ul>
+  <div class="row"><button type="button" class="sec" id="asRules" style="margin-right:auto">Firebase-Regeln kopieren</button><button type="button" class="pri" id="asClose">Fertig</button></div>
+ </div>
+</dialog>
+
+<dialog id="trd" aria-label="Papierkorb">
+ <div class="pad">
+  <h3>Papierkorb</h3>
+  <p>Gelöschtes bleibt hier 30 Tage und lässt sich zurückholen, auch auf deinen anderen Geräten.</p>
+  <ul id="trL" class="trl"></ul>
+  <div class="row"><button type="button" class="sec trdel" id="trEmpty">Papierkorb leeren</button><button type="button" class="pri" id="trClose">Fertig</button></div>
+ </div>
+</dialog>
+
 <dialog id="bk" aria-label="Datensicherung">
  <div class="pad">
   <h3>Daten sichern</h3>
   <p>Lade alle Projekte und Aufgaben als JSON-Datei herunter und leg sie irgendwo sicher ab.</p>
   <div class="row" style="margin-top:0;justify-content:flex-start"><button type="button" class="pri" id="bkDl">Sicherung herunterladen</button><button type="button" class="sec" id="bkCopy">Als Text kopieren</button></div>
   <h4>Importieren</h4>
-  <p>Wähl eine Sicherungsdatei oder füge ihren Inhalt ein. Einträge mit gleicher ID werden überschrieben, alles andere bleibt.</p>
+  <p>Wähl eine Sicherungsdatei oder füge ihren Inhalt ein. Vorher siehst du, was neu ist und was sich hier inzwischen geändert hat.</p>
   <input type="file" id="bkFile" accept="application/json,.json">
   <textarea id="bkIn" aria-label="Sicherung einfügen" placeholder="… oder JSON hier einfügen"></textarea>
   <div class="row"><span class="hint" id="bkMsg"></span><button type="button" class="sec" id="bkClose">Schließen</button><button type="button" class="pri" id="bkGo">Importieren</button></div>
