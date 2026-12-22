@@ -924,6 +924,7 @@ function renderMain() {
     h = `<section class="bsec"><div class="bsh"><span class="bsht">Konto</span></div><div class="bcard"><div class="bacct"><span class="av">${esc((S.email || '?')[0].toUpperCase())}</span><span><b>${esc(S.email || '')}</b><small id="bsync"></small></span></div><ul class="blist">${act('out', I.out, 'Abmelden')}</ul></div></section>`
       + thHtml()
       + `<section class="bsec"><div class="bsh"><span class="bsht">Produktivität</span></div><div class="bcard"><ul class="blist">${act('gostats', I.chart, 'Statistik')}${act('goact', I.pulse, 'Aktivität')}</ul></div></section>`
+      + sideHtml()
       + `<section class="bsec"><div class="bsh"><span class="bsht">Wischen in Listen</span></div><div class="bcard"><ul class="blist">${swSel('r', 'Nach rechts wischen')}${swSel('l', 'Nach links wischen')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">App</span></div><div class="bcard"><ul class="blist">${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${act('autobk', BXI, 'Automatische Sicherungen')}<li><button class="nv" type="button" data-act="trash">${I.trash}<span>Papierkorb</span><span class="cnt">${trList().length || ''}</span></button></li><li><button class="nv danger" type="button" data-act="wipe">${I.trash}<span>Alle Aufgaben löschen</span></button></li><li><button class="nv danger" type="button" data-act="wipeall">${I.trash}<span>Alles löschen, auch Projekte</span></button></li></ul></div></section>`;
@@ -950,9 +951,12 @@ function renderMain() {
     const fold = k => LS.get('bfold.' + k, false);
     const sh = (k, label, extra = '') => `<div class="bsh"><button type="button" class="bsht" data-act="bfold" data-k="${k}" aria-expanded="${!fold(k)}">${label}${I.chev}</button>${extra}</div>`;
     h = `<div class="bhead"><button type="button" class="bprof" data-act="settings"><span class="av">${esc((S.email || '?')[0].toUpperCase())}</span><span>Mein Konto</span></button><span class="bsp"></span><button type="button" class="rnd" data-act="rm" aria-label="Erinnerungen">${I.bell}</button><button type="button" class="rnd" data-act="settings" aria-label="Einstellungen">${I.gear}</button></div>`;
-    h += `<div class="bcard"><ul class="blist">${nv('inbox', 'Eingang', I.inbox, op.filter(t => !t.parent && isInbox(t)).length)}${nv('today', 'Heute', todayIcon(pd(t0).getDate()), op.filter(t => isDate(t.due) && t.due <= t0).length)}${nv('upcoming', 'Demnächst', I.up, '')}${nv('fl', 'Filter &amp; Labels', I.filt, '')}${nv('done', 'Erledigt', I.done, '')}</ul></div>`;
+    const sp = sidePref(), nvM = { inbox: () => nv('inbox', 'Eingang', I.inbox, op.filter(t => !t.parent && isInbox(t)).length), today: () => nv('today', 'Heute', todayIcon(pd(t0).getDate()), op.filter(t => isDate(t.due) && t.due <= t0).length), upcoming: () => nv('upcoming', 'Demnächst', I.up, ''), fl: () => nv('fl', 'Filter &amp; Labels', I.filt, ''), done: () => nv('done', 'Erledigt', I.done, '') };
+    const nk = sp.nav.slice(); nk.splice(nk.indexOf('done'), 0, 'fl'); // „Filter & Labels“ steht wie bisher direkt vor „Erledigt“
+    h += `<div class="bcard"><ul class="blist">${nk.map(k => nvM[k]()).join('')}</ul></div>`;
+    let favH = '';
     const fv = favs();
-    if (fv.length) h += `<section class="bsec">${sh('fav', 'Favoriten')}${fold('fav') ? '' : `<div class="bcard"><ul class="blist">${fv.map(x => nv(x.k, esc(x.name), x.ic, x.n, x.id)).join('')}</ul></div>`}</section>`;
+    if (fv.length) favH = `<section class="bsec">${sh('fav', 'Favoriten')}${fold('fav') ? '' : `<div class="bcard"><ul class="blist">${fv.map(x => nv(x.k, esc(x.name), x.ic, x.n, x.id)).join('')}</ul></div>`}</section>`;
     // Projekte als Baum, Unterprojekte lassen sich einklappen
     const pt = projTree(), par = new Set(pt.map(([p]) => parOf(p)).filter(Boolean)); let hide = -1;
     const rows = pt.map(([p, d]) => {
@@ -960,7 +964,8 @@ function renderMain() {
       const kids = par.has(p.id), f = kids && LS.get('pfold.' + p.id, false); if (f) hide = d;
       return `<li class="prow"><button class="nv" type="button" data-act="go" data-go="proj" data-id="${esc(p.id)}"${d ? ` style="padding-left:${14 + 22 * d}px"` : ''}>${pIco(p)}<span>${esc(p.name)}</span><span class="n">${cnt.get(p.id) || ''}</span></button>${kids ? `<button class="pfold" type="button" data-act="pfold" data-id="${esc(p.id)}" aria-expanded="${!f}" aria-label="Unterprojekte von „${esc(p.name)}“ ${f ? 'zeigen' : 'verbergen'}">${I.chev}</button>` : ''}</li>`;
     }).join('');
-    h += `<section class="bsec">${sh('proj', 'Meine Projekte', `<button class="bplus" type="button" data-act="newproj" aria-label="Neues Projekt">${I.plus}</button>`)}${fold('proj') ? '' : `<div class="bcard"><ul class="blist pblist">${rows || '<li class="empty-side">Noch keine Projekte.</li>'}</ul></div>`}</section>`;
+    const projH = `<section class="bsec">${sh('proj', 'Meine Projekte', `<button class="bplus" type="button" data-act="newproj" aria-label="Neues Projekt">${I.plus}</button>`)}${fold('proj') ? '' : `<div class="bcard"><ul class="blist pblist">${rows || '<li class="empty-side">Noch keine Projekte.</li>'}</ul></div>`}</section>`;
+    h += sp.sec.indexOf('proj') < sp.sec.indexOf('fav') ? projH + favH : favH + projH;
   } else if (v.k === 'stats') {
     title = 'Statistik'; tk = 'stats'; h = statsView();
   } else if (v.k === 'act') {
@@ -1004,11 +1009,21 @@ function nbSpy() {
 }
 $('#scroller').addEventListener('scroll', () => { if (!nbRaf) nbRaf = requestAnimationFrame(nbSpy); }, { passive: true });
 const backLabel = b => !b ? 'Durchsuchen' : b.k === 'proj' ? S.projects.get(b.id)?.name || 'Projekt' : b.k === 'filter' ? S.views.get(b.id)?.name || 'Filter' : b.k === 'label' ? b.id : ({ fl: 'Filter & Labels', settings: 'Einstellungen', inbox: 'Eingang', today: 'Heute', upcoming: 'Demnächst', done: 'Erledigt', stats: 'Statistik', act: 'Aktivität', browse: 'Durchsuchen' })[b.k] || 'Zurück';
+/* ---------- Reihenfolge der Seitenleiste ---------- */
+// Gespeichert als eigener Eintrag „side“ in views, so gilt sie auf allen Geräten. Am Handy folgt „Durchsuchen“ derselben Reihenfolge.
+const SIDE_NAV = ['inbox', 'today', 'upcoming', 'done'], SIDE_SEC = ['fav', 'proj', 'filt', 'lab'];
+const SIDE_L = { inbox: 'Eingang', today: 'Heute', upcoming: 'Demnächst', done: 'Erledigt', fav: 'Favoriten', proj: 'Projekte', filt: 'Filter', lab: 'Labels' };
+const sideOrd = (a, all) => { const x = (Array.isArray(a) ? a : []).filter((k, i, z) => all.includes(k) && z.indexOf(k) === i); return [...x, ...all.filter(k => !x.includes(k))]; };
+const sidePref = () => { const d = S.views.get('side'); return { nav: sideOrd(d?.nav, SIDE_NAV), sec: sideOrd(d?.sec, SIDE_SEC) }; };
+function sideSave(p) { const d = S.views.get('side'); put('views', { ...(d || {}), id: 'side', kind: 'side', nav: sideOrd(p.nav, SIDE_NAV), sec: sideOrd(p.sec, SIDE_SEC) }); }
+let sdg = null, sdgAt = 0;
 function renderSide() {
   const t0 = today(), op = opn(), v = S.view;
   const nTo = op.filter(t => isDate(t.due) && t.due <= t0).length, nIn = op.filter(t => !t.parent && isInbox(t)).length;
   const nav = [['inbox', 'Eingang', I.inbox, nIn], ['today', 'Heute', todayIcon(pd(t0).getDate()), nTo], ['upcoming', 'Demnächst', I.up, ''], ['done', 'Erledigt', I.done, '']];
-  $('#nav').innerHTML = nav.map(([k, l, ic, n]) => `<button class="nv${v.k === k ? ' on' : ''}" type="button" data-go="${k}">${ic}<span>${l}</span><span class="n">${n || ''}</span></button>`).join('');
+  const sp = sidePref(), navM = new Map(nav.map(x => [x[0], x]));
+  if (!(sdg?.on && sdg.grp === 'nav')) $('#nav').innerHTML = sp.nav.map(k => navM.get(k)).map(([k, l, ic, n]) => `<button class="nv${v.k === k ? ' on' : ''}" type="button" data-go="${k}">${ic}<span>${l}</span><span class="n">${n || ''}</span></button>`).join('');
+  if (!sdg?.on) { const box = $('#secs'); if ([...box.children].map(x => x.dataset.sec).join() !== sp.sec.join()) for (const k of sp.sec) { const el = box.querySelector(`:scope>[data-sec="${k}"]`); if (el) box.append(el); } }
   const fv = favs(); $('#favH').hidden = !fv.length;
   $('#favs').innerHTML = fv.map(x => `<button class="nv${v.k === x.k && v.id === x.id ? ' on' : ''}" type="button" data-go="${x.k}" data-id="${esc(x.id)}">${x.ic}<span>${esc(x.name)}</span><span class="n">${x.n || ''}</span></button>`).join('');
   const fs0 = filters();
@@ -1221,6 +1236,12 @@ $('#list').addEventListener('click', e => {
   if (act === 'rqdel') { LS.set('recentQ', recentQ().filter(x => x !== a.dataset.q)); renderMain(); return; }
   if (act === 'rqclear') { LS.set('recentQ', []); renderMain(); return; }
   if (act === 'rvclear') { LS.set('recentV', []); renderMain(); return; }
+  if (act === 'sidemv') {
+    const p = sidePref(), g = a.dataset.grp, xs = p[g], k = a.dataset.k, d = +a.dataset.d, i = xs ? xs.indexOf(k) : -1, j = i + d;
+    if (i < 0 || j < 0 || j >= xs.length) return; [xs[i], xs[j]] = [xs[j], xs[i]]; sideSave(p);
+    const f = $(`#list [data-act=sidemv][data-k="${k}"][data-d="${d}"]`); (f && !f.disabled ? f : $(`#list [data-act=sidemv][data-k="${k}"]:not([disabled])`))?.focus(); return;
+  }
+  if (act === 'sidereset') { sideSave({ nav: SIDE_NAV, sec: SIDE_SEC }); toast('Reihenfolge zurückgesetzt'); return; }
   if (act === 'newproj') { openProj(null); return; }
   if (act === 'smenu') { openSec(S.view.id, a.dataset.sid); return; }
   if (act === 'voreset') { voReset(); return; }
@@ -2456,6 +2477,34 @@ const swEnd = e => {
 listEl.addEventListener('pointerup', swEnd);
 listEl.addEventListener('pointercancel', swEnd);
 
+/* ---------- Seitenleiste mit der Maus umsortieren ---------- */
+// Bereichsüberschriften (Favoriten, Projekte, Filter, Labels) ziehen verschiebt den ganzen Bereich, oben lassen sich Eingang, Heute,
+// Demnächst und Erledigt untereinander verschieben. Esc bricht ab. Am Handy und per Tastatur: Einstellungen → Reihenfolge.
+$('#side').addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' || e.button !== 0 || sdg) return;
+  const h = e.target.closest('#secs .sh'), n = e.target.closest('#nav [data-go]');
+  if (h && !e.target.closest('button')) sdg = { box: $('#secs'), el: h.closest('.ssec'), sel: ':scope>.ssec', grp: 'sec', y: e.clientY, pid: e.pointerId, on: false };
+  else if (n) sdg = { box: $('#nav'), el: n, sel: ':scope>[data-go]', grp: 'nav', y: e.clientY, pid: e.pointerId, on: false };
+});
+addEventListener('pointermove', e => {
+  if (!sdg || e.pointerId !== sdg.pid) return;
+  if (!sdg.on) { if (Math.abs(e.clientY - sdg.y) < 6) return; sdg.on = true; sdg.before = [...sdg.box.querySelectorAll(sdg.sel)]; sdg.el.classList.add('sdrag'); document.body.classList.add('sdragging'); getSelection()?.removeAllRanges(); }
+  e.preventDefault();
+  const at = [...sdg.box.querySelectorAll(sdg.sel)].find(x => { if (x === sdg.el || !x.offsetHeight) return false; const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+  if (at) { if (sdg.el.nextElementSibling !== at) sdg.box.insertBefore(sdg.el, at); } else if (sdg.box.lastElementChild !== sdg.el) sdg.box.append(sdg.el);
+});
+function sdgStop(keep) {
+  const d = sdg; sdg = null; if (!d?.on) return;
+  d.el.classList.remove('sdrag'); document.body.classList.remove('sdragging'); sdgAt = Date.now();
+  if (!keep) { for (const x of d.before) d.box.append(x); return; }
+  const ord = [...d.box.querySelectorAll(d.sel)].map(x => d.grp === 'sec' ? x.dataset.sec : x.dataset.go), p = sidePref();
+  if (ord.join() !== p[d.grp].join()) { p[d.grp] = ord; sideSave(p); }
+}
+addEventListener('pointerup', e => { if (sdg && e.pointerId === sdg.pid) sdgStop(true); });
+addEventListener('pointercancel', e => { if (sdg && e.pointerId === sdg.pid) sdgStop(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && sdg?.on) { e.preventDefault(); e.stopImmediatePropagation(); sdgStop(false); } }, true);
+document.addEventListener('click', e => { if (Date.now() - sdgAt < 400 && e.target.closest?.('#side')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
 /* ---------- Antippen sichtbar machen ---------- */
 // Eine angetippte Aufgabe wird unterlegt. Am Handy mit kurzer Verzögerung, damit beim Scrollen nichts aufblitzt; ein schneller Tipp zeigt die Markierung trotzdem kurz.
 let prs = null;
@@ -2529,7 +2578,7 @@ function dsFill() {
   $('#dsRec').innerHTML = recOpts(recKey(r ?? null), d); $('#dsRecV').textContent = r ? recBase(r, d) : r === undefined ? 'Wie bisher' : 'Keine';
   $('#dsAftL').hidden = !r || r.u === 'mw'; $('#dsAft').checked = !!r?.after;
   const t = S.tasks.get(DS.id), ch = DS.ids ? !!d || DS.time !== undefined || DS.recur !== undefined : !!t && ((t.due || null) !== (d || null) || (t.time || null) !== (DS.time || null) || JSON.stringify(t.recur || null) !== JSON.stringify(r || null));
-  $('#dsOk').classList.toggle('on', ch); $('#dsOk').disabled = !ch;
+  $('#dsOk').classList.toggle('on', ch); // ohne Änderung bleibt der Haken grau, schließt aber trotzdem
   dsInfo(d || today());
 }
 function openDs(id) {
@@ -2584,7 +2633,7 @@ function dsParse() {
   return ok ? r : null;
 }
 $('#dsIn').addEventListener('input', dsParse);
-$('#dsIn').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const r = dsParse(); if (r) dsSave(r.due, r.time, r.recur || (r.due === DS.due ? DS.recur : null)); else if (!$('#dsIn').value.trim()) dsSave(DS.due, DS.time, DS.recur); });
+$('#dsIn').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const r = dsParse(); if (r) dsSave(r.due, r.time, r.recur || (r.due === DS.due ? DS.recur : null)); else if (!$('#dsIn').value.trim()) { if ($('#dsOk').classList.contains('on')) dsSave(DS.due, DS.time, DS.recur); else dsHide(); } });
 ds.addEventListener('click', e => {
   if (e.target === ds) { dsHide(); return; }
   const b = e.target.closest('[data-ds]'); if (!b || b.disabled) return;
@@ -2598,7 +2647,7 @@ $('#dsTime').addEventListener('change', e => { DS.time = e.target.value || null;
 $('#dsTimeX').onclick = () => { DS.time = null; dsFill(); };
 $('#dsAft').addEventListener('change', e => { if (!DS.recur) return; const r = { ...DS.recur }; if (e.target.checked) r.after = true; else delete r.after; DS.recur = r; dsFill(); });
 $('#dsRec').addEventListener('change', e => { DS.recur = keepAfter(keyRec(e.target.value, DS.due), DS.recur); if (DS.recur && !DS.due) DS.due = recStart(DS.recur); dsFill(); });
-$('#dsOk').onclick = () => { const r = dsParse(); if (r) dsSave(r.due, r.time, r.recur || DS.recur); else dsSave(DS.due, DS.time, DS.recur); };
+$('#dsOk').onclick = () => { const r = dsParse(); if (r) dsSave(r.due, r.time, r.recur || DS.recur); else if (!$('#dsOk').classList.contains('on')) dsHide(); else dsSave(DS.due, DS.time, DS.recur); };
 $('#dsClose').onclick = dsHide;
 ds.addEventListener('cancel', e => { e.preventDefault(); dsHide(); });
 // Nach unten ziehen oder wischen schließt das Fenster
@@ -3164,6 +3213,16 @@ listEl.addEventListener('change', e => { const t = e.target; if (t.dataset.thx) 
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => setTimeout(thMeta, 50));
 setTimeout(thMeta, 0);
 const swAct = dir => { const a = LS.get('sw.' + dir, dir === 'r' ? 'del' : 'date'); return SWA[a] ? a : dir === 'r' ? 'del' : 'date'; };
+const ARU = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6.5 10.5L12 5l5.5 5.5"/></svg>';
+const ARD = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6.5 13.5L12 19l5.5-5.5"/></svg>';
+const sideIc = k => ({ inbox: I.inbox, today: todayIcon(pd(today()).getDate()), upcoming: I.up, done: I.done, fav: I.star, proj: I.hash, filt: I.filt, lab: I.tag })[k];
+const sideRows = (g, ks) => ks.map((k, i) => `<li class="sorow"><span class="soic">${sideIc(k)}</span><span class="sol">${SIDE_L[k]}</span><button type="button" class="soar" data-act="sidemv" data-grp="${g}" data-k="${k}" data-d="-1" aria-label="${SIDE_L[k]} nach oben" title="Nach oben"${i ? '' : ' disabled'}>${ARU}</button><button type="button" class="soar" data-act="sidemv" data-grp="${g}" data-k="${k}" data-d="1" aria-label="${SIDE_L[k]} nach unten" title="Nach unten"${i < ks.length - 1 ? '' : ' disabled'}>${ARD}</button></li>`).join('');
+function sideHtml() {
+  const p = sidePref(), def = p.nav.join() === SIDE_NAV.join() && p.sec.join() === SIDE_SEC.join();
+  return `<section class="bsec"><div class="bsh"><span class="bsht">${sheetMode() ? 'Reihenfolge in Durchsuchen' : 'Reihenfolge der Seitenleiste'}</span>${def ? '' : '<button class="lnk" type="button" data-act="sidereset">Zurücksetzen</button>'}</div>`
+    + `<div class="bcard"><ul class="blist">${sideRows('nav', p.nav)}</ul></div><div class="bcard sobot"><ul class="blist">${sideRows('sec', p.sec)}</ul></div>`
+    + `<p class="sohint">${sheetMode() ? 'Gilt auf allen Geräten. Am Computer lässt sich die Seitenleiste auch direkt mit der Maus umsortieren.' : 'Gilt auf allen Geräten. Schneller geht es direkt in der Seitenleiste: Überschrift oder Eintrag mit der Maus an eine andere Stelle ziehen.'}</p></section>`;
+}
 const swSel = (dir, l) => `<li class="strow"><span>${l}</span><select data-swdir="${dir}" aria-label="${l}">${Object.entries(SWA).map(([k, [n]]) => `<option value="${k}"${swAct(dir) === k ? ' selected' : ''}>${n}</option>`).join('')}</select></li>`;
 function moveTask(id, v) {
   const [pr, s0] = String(v).split('|'), t = S.tasks.get(id); if (!t || (pr !== 'inbox' && !S.projects.has(pr))) return;
@@ -3433,14 +3492,36 @@ async function shKey(fresh) {
 // Ablage abarbeiten. Die Aufgaben-ID kommt aus der Ablage, so entsteht nichts doppelt, wenn zwei Geräte gleichzeitig offen sind.
 function inboxRun() {
   if (!S.loaded || !S.uid || !fs) return; const got = [];
-  for (const [id, x] of INBX.list) {
-    if (INBX.seen.has(id)) continue; INBX.seen.add(id);
+  // Erst alles als gesehen merken: Das Löschen unten kann sofort den nächsten Durchlauf auslösen
+  const todo = INBX.list.filter(([id]) => !INBX.seen.has(id)); for (const [id] of todo) INBX.seen.add(id);
+  for (const [id, x] of todo) {
     const txt = String(x?.t || '');
     if (txt === SHTEST) shSt('Eingerichtet. Der Kurzbefehl kann loslegen.', 'ok');
-    else { const p = shareSplit(txt), tid = 'sh' + id; if (p && !S.tasks.has(tid)) { put('tasks', newTask({ id: tid, title: p.title, desc: p.desc })); got.push(p.title); } }
+    else {
+      const sp = shProj(txt), p = shareSplit(sp.text), tid = 'sh' + id;
+      if (p && !S.tasks.has(tid)) { put('tasks', newTask({ id: tid, title: p.title, desc: p.desc, project: sp.pid })); got.push([p.title, sp.pid, sp.miss]); }
+    }
     fb.deleteDoc(fb.doc(fs, 'users', S.uid, 'inbox', id)).catch(() => INBX.seen.delete(id));
   }
-  if (got.length) toast(got.length === 1 ? 'Im Eingang: ' + (got[0].length > 48 ? got[0].slice(0, 46) + '…' : got[0]) : got.length + ' geteilte Einträge im Eingang');
+  if (!got.length) return;
+  const at = pid => pid !== 'inbox' && S.projects.has(pid) ? 'in ' + S.projects.get(pid).name : 'im Eingang', miss = got.find(g => g[2]);
+  if (miss) toast(`Projekt „${miss[2]}“ gibt es nicht (mehr). ${got.length === 1 ? 'Der Eintrag liegt' : 'Die Einträge liegen'} deshalb im Eingang.`);
+  else if (got.length === 1) { const w = at(got[0][1]); toast(w[0].toUpperCase() + w.slice(1) + ': ' + (got[0][0].length > 48 ? got[0][0].slice(0, 46) + '…' : got[0][0])); }
+  else { const ps = [...new Set(got.map(g => g[1]))]; toast(got.length + ' geteilte Einträge ' + (ps.length === 1 ? at(ps[0]) : 'abgelegt')); }
+}
+// Projekt beim Teilen: Steht in der ersten Zeile „Häkchen-Projekt: Name“, landet der Eintrag dort.
+// Der Kurzbefehl setzt die Zeile davor, die Firebase-Regel bleibt dadurch unverändert.
+const SHP = /^\s*Häkchen-Projekt:[ \t]*([^\r\n]*)\r?\n?/i;
+function shLabels() {
+  const ps = projTree(), n = new Map(); for (const [p] of ps) n.set(p.name.toLowerCase(), (n.get(p.name.toLowerCase()) || 0) + 1);
+  return [['inbox', 'Eingang'], ...ps.map(([p]) => [p.id, n.get(p.name.toLowerCase()) > 1 && parOf(p) ? S.projects.get(parOf(p)).name + ' › ' + p.name : p.name])];
+}
+function shProj(txt) {
+  const m = SHP.exec(txt); if (!m) return { text: txt, pid: 'inbox' };
+  const want = m[1].trim(), text = txt.slice(m[0].length), w = want.toLowerCase().replace(/\s+/g, ' ');
+  if (!w || w === 'eingang' || w === 'inbox') return { text, pid: 'inbox' };
+  const pid = shLabels().find(([, l]) => l.toLowerCase().replace(/\s+/g, ' ') === w)?.[0] || projTree().find(([p]) => p.name.toLowerCase().replace(/\s+/g, ' ') === w)?.[0].id;
+  return pid ? { text, pid } : { text, pid: 'inbox', miss: want.slice(0, 60) };
 }
 const shr = $('#shr');
 function shSt(t, k) { const e = $('#shrSt'); e.textContent = t; e.className = 'hint' + (k === 'ok' ? ' okmsg' : k === 'err' ? ' errmsg' : ''); }
@@ -3471,6 +3552,7 @@ shr.addEventListener('click', async e => {
   const el = $('#' + b.dataset.cpy);
   if (!await shCopy(el.textContent, b.dataset.cpy === 'shrKey' ? 'Schlüssel' : 'Adresse')) { const r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Markiert. Jetzt kopieren.'); }
 });
+$('#shrProj').onclick = async () => { const t = shLabels().map(x => x[1]).join('\n'); if (!await shCopy(t, 'Projektliste')) toast('Kopieren ging nicht.'); };
 $('#shrRules').onclick = async () => { if (!await shCopy(SHRULES, 'Regeln')) toast('Kopieren ging nicht. Die Regeln stehen auch in firestore.rules im Projekt.'); };
 $('#shrCheck').onclick = shCheck;
 $('#shrNew').onclick = async () => {

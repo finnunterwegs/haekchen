@@ -403,7 +403,6 @@ html.quick .foot{padding-top:10px;padding-bottom:10px}
 .rnd:active{transform:scale(.92)}
 #dsOk{color:var(--mute)}
 #dsOk.on{background:var(--acc);color:#fff;box-shadow:none}
-#dsOk:disabled{cursor:default}
 .dsin{width:100%;margin-top:10px;min-height:48px;border:0;border-radius:10px;background:var(--soft);color:var(--ink);font-size:18px;padding:0 14px;outline:none}
 .dsin:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 55%,transparent)}
 .dsin::placeholder{color:var(--ink);opacity:.85}
@@ -1155,3 +1154,18 @@ body.offl .top h1::after{content:"Offline";display:inline-block;vertical-align:m
  .trl li .sec{margin-left:28px}
  .trl li .trx{margin-left:auto}
 }
+
+/* Reihenfolge der Seitenleiste */
+#secs,.ssec{display:flex;flex-direction:column;gap:2px}
+#secs .sh{user-select:none;-webkit-user-select:none}
+@media (hover:hover) and (pointer:fine){#secs .sh{cursor:grab}}
+.ssec.sdrag,#nav .nv.sdrag{opacity:.55;background:color-mix(in srgb,var(--acc) 10%,transparent);border-radius:10px}
+body.sdragging,body.sdragging *{cursor:grabbing!important;user-select:none!important}
+.sorow{display:flex;align-items:center;gap:12px;min-height:50px;padding:2px 8px 2px 14px}
+.sorow .soic{display:grid;color:var(--mute);flex:none}.sorow .soic svg{width:20px;height:20px}
+.sorow .sol{flex:1;min-width:0;font-size:16px}
+.soar{border:0;background:none;color:var(--ink);width:40px;height:40px;border-radius:10px;display:grid;place-items:center;cursor:pointer}
+.soar:hover:not(:disabled){background:var(--hov)}
+.soar:disabled{opacity:.25;cursor:default}
+.bcard.sobot{margin-top:10px}
+.sohint{margin:8px 4px 0;color:var(--mute);font-size:13px;line-height:1.4}
