@@ -12,12 +12,12 @@ permissions:
 jobs:
   build:
     # GitHub hat bei einzelnen Mac-Rechnern immer wieder keine Kapazität frei („not acquired by Runner“).
-    # Darum bauen ein Intel- und ein Apple-Chip-Rechner parallel; veröffentlicht wird, was zuerst da ist.
-    # build.sh baut auf beiden dieselbe Universal-App für Apple-Chips und Intel.
+    # Darum bauen mehrere Mac-Rechnertypen parallel; veröffentlicht wird die erste fertige App.
+    # build.sh baut auf allen dieselbe Universal-App für Apple-Chips und Intel.
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
+        os: [macos-15-intel, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -45,7 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip=$(ls dl/app-macos-15-intel/Haekchen-macOS.zip dl/app-macos-15/Haekchen-macOS.zip 2>/dev/null | head -n 1 || true)
+          zip=$(ls dl/app-macos-15-intel/Haekchen-macOS.zip dl/app-macos-15/Haekchen-macOS.zip dl/app-macos-26/Haekchen-macOS.zip 2>/dev/null | head -n 1 || true)
           if [ -z "$zip" ]; then echo "Kein Mac-Rechner hat die App gebaut. Bitte den Lauf später neu starten."; exit 1; fi
           echo "Veröffentliche $zip"
           cp "$zip" Haekchen-macOS.zip
