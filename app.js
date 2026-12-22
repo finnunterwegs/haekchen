@@ -925,6 +925,7 @@ function renderMain() {
       + thHtml()
       + `<section class="bsec"><div class="bsh"><span class="bsht">Produktivität</span></div><div class="bcard"><ul class="blist">${act('gostats', I.chart, 'Statistik')}${act('goact', I.pulse, 'Aktivität')}</ul></div></section>`
       + sideHtml()
+      + keysHtml()
       + `<section class="bsec"><div class="bsh"><span class="bsht">Wischen in Listen</span></div><div class="bcard"><ul class="blist">${swSel('r', 'Nach rechts wischen')}${swSel('l', 'Nach links wischen')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">App</span></div><div class="bcard"><ul class="blist">${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${act('autobk', BXI, 'Automatische Sicherungen')}<li><button class="nv" type="button" data-act="trash">${I.trash}<span>Papierkorb</span><span class="cnt">${trList().length || ''}</span></button></li><li><button class="nv danger" type="button" data-act="wipe">${I.trash}<span>Alle Aufgaben löschen</span></button></li><li><button class="nv danger" type="button" data-act="wipeall">${I.trash}<span>Alles löschen, auch Projekte</span></button></li></ul></div></section>`;
@@ -997,6 +998,7 @@ function renderMain() {
   if (S.sel) selBar();
   $('#back').hidden = !['proj', 'label', 'upcoming', 'done', 'filter', 'fl', 'settings', 'stats', 'act'].includes(v.k); status();
   $('#backT').textContent = backLabel(S.backTo);
+  if (kScroll && v.k === 'settings') kScrollNow();
   document.title = title && title !== 'Häkchen' ? title + ' · Häkchen' : 'Häkchen';
   nbSpy();
 }
@@ -1017,6 +1019,7 @@ const sideOrd = (a, all) => { const x = (Array.isArray(a) ? a : []).filter((k, i
 const sidePref = () => { const d = S.views.get('side'); return { nav: sideOrd(d?.nav, SIDE_NAV), sec: sideOrd(d?.sec, SIDE_SEC) }; };
 function sideSave(p) { const d = S.views.get('side'); put('views', { ...(d || {}), id: 'side', kind: 'side', nav: sideOrd(p.nav, SIDE_NAV), sec: sideOrd(p.sec, SIDE_SEC) }); }
 let sdg = null, sdgAt = 0;
+function kScrollNow() { kScroll = false; if (location.hash === '#settings-keys') history.replaceState(null, '', '#settings'); requestAnimationFrame(() => $('#kySec')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
 function renderSide() {
   const t0 = today(), op = opn(), v = S.view;
   const nTo = op.filter(t => isDate(t.due) && t.due <= t0).length, nIn = op.filter(t => !t.parent && isInbox(t)).length;
@@ -1036,6 +1039,7 @@ function renderSide() {
   const ls = [...lc.keys()].sort((a, b) => a.localeCompare(b, 'de'));
   $('#labs').innerHTML = ls.length ? ls.map(l => `<button class="nv${v.k === 'label' && v.id === l ? ' on' : ''}" type="button" data-go="label" data-id="${esc(l)}">${I.tag}<span>${esc(l)}</span><span class="n">${lc.get(l)}</span></button>`).join('')
     : '<div class="empty-side">Labels entstehen, wenn du @Label in eine Aufgabe schreibst.</div>';
+  { const km = keyMap(), kt = KACT.filter(([a]) => km[a].length).map(([a, , , sl]) => keyLabel(km[a][0]) + ' ' + sl).join(' · '), ke = $('#side .keys'); const kx = kt ? 'Tasten: ' + kt : ''; if (ke.textContent !== kx) ke.textContent = kx; }
   $('#labList').innerHTML = [...new Set(all().flatMap(labelsOf))].map(l => `<option value="${esc(l)}">`).join('');
   if (navigator.setAppBadge) { try { nTo ? navigator.setAppBadge(nTo) : navigator.clearAppBadge(); } catch {} }
 }
@@ -1160,6 +1164,7 @@ function go(v, o = {}) {
 }
 function fromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
+  if (h === 'settings-keys') { kScroll = true; return { k: 'settings' }; }
   if (NAVK.includes(h)) return { k: h };
   if (/^p-[\w.~:@+-]+$/.test(h)) return { k: 'proj', id: h.slice(2) };
   if (/^f-[\w.~:@+-]+$/.test(h)) return { k: 'filter', id: h.slice(2) };
@@ -1167,7 +1172,7 @@ function fromHash() {
   if (h.startsWith('l-') && h.length > 2) return { k: 'label', id: h.slice(2) };
   return null;
 }
-addEventListener('hashchange', () => { const v = fromHash(); if (v && hashOf(v) !== hashOf(S.view)) go(v, { fromHash: 1 }); });
+addEventListener('hashchange', () => { const v = fromHash(); if (v && hashOf(v) !== hashOf(S.view)) go(v, { fromHash: 1 }); else if (kScroll) kScrollNow(); });
 
 /* ---------- Aufgaben ---------- */
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -1241,6 +1246,9 @@ $('#list').addEventListener('click', e => {
     if (i < 0 || j < 0 || j >= xs.length) return; [xs[i], xs[j]] = [xs[j], xs[i]]; sideSave(p);
     const f = $(`#list [data-act=sidemv][data-k="${k}"][data-d="${d}"]`); (f && !f.disabled ? f : $(`#list [data-act=sidemv][data-k="${k}"]:not([disabled])`))?.focus(); return;
   }
+  if (act === 'kadd') { if (kRec?.a === a.dataset.a) return; kStart(a.dataset.a); return; }
+  if (act === 'kdel') { const m = keyMap(), x = a.dataset.a; if (!m[x]) return; m[x] = m[x].filter(y => y !== a.dataset.c); keySave(m); setTimeout(() => $(`#list [data-act=kadd][data-a="${x}"]`)?.focus({ preventScroll: true }), 0); return; }
+  if (act === 'kreset') { keySave({}); toast('Tastenkürzel zurückgesetzt'); return; }
   if (act === 'sidereset') { sideSave({ nav: SIDE_NAV, sec: SIDE_SEC }); toast('Reihenfolge zurückgesetzt'); return; }
   if (act === 'newproj') { openProj(null); return; }
   if (act === 'smenu') { openSec(S.view.id, a.dataset.sid); return; }
@@ -3213,6 +3221,112 @@ listEl.addEventListener('change', e => { const t = e.target; if (t.dataset.thx) 
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => setTimeout(thMeta, 50));
 setTimeout(thMeta, 0);
 const swAct = dir => { const a = LS.get('sw.' + dir, dir === 'r' ? 'del' : 'date'); return SWA[a] ? a : dir === 'r' ? 'del' : 'date'; };
+/* ---------- Tastenkürzel ---------- */
+// Jede Aktion hat eine Liste von Tasten. Gespeichert als Eintrag „keys“ in views, gilt also auf allen Geräten.
+// Eine Taste ist ein Text wie „q“, „/“, „F2“ oder „Meta+Shift+k“ (mit Modifiern zählt die Stelle auf der Tastatur).
+const KACT = [['add', 'Neue Aufgabe', ['q', 'a', 'n'], 'neue Aufgabe'], ['search', 'Suchen', ['/'], 'suchen'], ['today', 'Heute', ['h'], 'heute'], ['inbox', 'Eingang', ['e'], 'Eingang'],
+  ['upcoming', 'Demnächst', ['d'], 'demnächst'], ['done', 'Erledigt', [], 'erledigt'], ['fl', 'Filter & Labels', [], 'Filter & Labels'], ['stats', 'Statistik', [], 'Statistik'],
+  ['act', 'Aktivität', [], 'Aktivität'], ['settings', 'Einstellungen', [], 'Einstellungen']];
+const MACK = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const KMODS = ['Meta', 'Ctrl', 'Alt', 'Shift'], KONLY = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'Fn', 'FnLock', 'Hyper', 'Super', 'OS', 'Dead', 'Process', 'Unidentified'];
+const KNAME = { Space: 'Leertaste', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backspace: '⌫', Delete: 'Entf', Enter: '↩', Tab: '⇥', PageUp: 'Bild ↑', PageDown: 'Bild ↓', Home: 'Pos1', End: 'Ende' };
+function comboOf(e) {
+  if (KONLY.includes(e.key)) return '';
+  const mod = e.metaKey || e.ctrlKey || e.altKey; let b;
+  if (!mod) b = e.key.length === 1 ? e.key.toLowerCase() : e.key; // ohne Modifier zählt das Zeichen (so geht „/“ auch auf der deutschen Tastatur)
+  else if (!e.altKey && e.key.length === 1 && /[\p{L}\d]/u.test(e.key)) b = e.key.toLowerCase();
+  else b = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key.length === 1 && !e.altKey ? e.key.toLowerCase() : e.code || e.key;
+  if (b === ' ') b = 'Space';
+  const sh = e.shiftKey && (mod || b.length > 1);
+  return [e.metaKey && 'Meta', e.ctrlKey && 'Ctrl', e.altKey && 'Alt', sh && 'Shift'].filter(Boolean).concat(b).join('+');
+}
+function keySplit(c) { const m = []; let r = c; for (;;) { const x = KMODS.find(k => r.startsWith(k + '+') && r.length > k.length + 1); if (!x) break; m.push(x); r = r.slice(x.length + 1); } return { m, b: r }; }
+function keyLabel(c) {
+  const { m, b } = keySplit(c), base = KNAME[b] || (b.length === 1 ? b.toUpperCase() : b);
+  if (MACK) return ['Ctrl', 'Alt', 'Shift', 'Meta'].filter(x => m.includes(x)).map(x => ({ Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' })[x]).join('') + base;
+  return ['Ctrl', 'Alt', 'Shift', 'Meta'].filter(x => m.includes(x)).map(x => ({ Ctrl: 'Strg', Alt: 'Alt', Shift: 'Umschalt', Meta: 'Win' })[x]).concat(base).join('+');
+}
+function kBad(c) {
+  const { m, b } = keySplit(c);
+  if (b === 'Escape' || (!m.length && ['Tab', 'Enter', 'Space'].includes(b))) return keyLabel(c) + ' geht hier nicht. Bitte eine andere Taste.';
+  if ((m.includes('Meta') || m.includes('Ctrl')) && (/^[acvxzyqwrtnlfphmo]$/.test(b) || b === 'Tab')) return keyLabel(c) + ' braucht schon das System oder der Browser. Bitte eine andere Kombination.';
+  return '';
+}
+const keyMap = () => { const d = S.views.get('keys')?.m || {}, o = {}; for (const [a, , def] of KACT) o[a] = Array.isArray(d[a]) ? d[a].filter(x => typeof x === 'string' && x && x.length < 40).slice(0, 6) : def.slice(); return o; };
+const keyFind = c => { const m = keyMap(); return KACT.find(([a]) => m[a].includes(c))?.[0]; };
+function keySave(m) { const d = S.views.get('keys'); put('views', { ...(d || {}), id: 'keys', kind: 'keys', m }); }
+function keyRun(a, e) {
+  if (a === 'add') openQA();
+  else if (a === 'search') { if (matchMedia('(max-width: 820px)').matches) { go({ k: 'search', q: '' }); setTimeout(() => $('#mq')?.focus(), 30); } else $('#q').focus(); }
+  else go({ k: a });
+}
+const kbdDev = () => NATIVE || matchMedia('(any-pointer: fine)').matches;
+let kRec = null, kScroll = false, HK = null, hkAsk = 0;
+// Antwort der Mac-App mit dem globalen Kürzel
+window.haekchenHotkey = info => {
+  const was = kRec?.a === 'mac'; HK = info && typeof info.t === 'string' ? info : HK; clearTimeout(hkAsk); hkAsk = 0;
+  if (was) { kRec = null; toast(info?.ok ? 'Neues Kürzel für die Schnelleingabe: ' + info.t : 'Dieses Kürzel ist schon von einer anderen App belegt. Bitte ein anderes wählen.'); }
+  if (S.view.k === 'settings') renderMain();
+};
+function hkQuery() { if (!NATIVE || HK || hkAsk) return; nativeMsg('hotkey?'); hkAsk = setTimeout(() => { hkAsk = 0; if (!HK) { HK = { old: true }; if (S.view.k === 'settings') renderMain(); } }, 1500); }
+function keysHtml() {
+  if (!kbdDev()) return '';
+  const m = keyMap(), def = KACT.every(([a, , d]) => m[a].join() === d.join());
+  const row = ([a, l]) => `<li class="kyrow"><span class="kyl">${esc(l)}</span><span class="kys">${m[a].map(c => `<span class="kyc"><kbd>${esc(keyLabel(c))}</kbd><button type="button" class="kyx" data-act="kdel" data-a="${a}" data-c="${esc(c)}" aria-label="${esc(keyLabel(c))} für ${esc(l)} entfernen" title="Entfernen">${I.x}</button></span>`).join('')}`
+    + (kRec?.a === a ? '<span class="kyc rec" role="status">Taste drücken …</span>' : `<button type="button" class="kyadd" data-act="kadd" data-a="${a}" aria-label="Taste für ${esc(l)} hinzufügen" title="Taste hinzufügen">${I.plus}</button>`) + '</span></li>';
+  let mac = '';
+  if (NATIVE) {
+    hkQuery();
+    const r = kRec?.a === 'mac', st = HK?.old ? '<small class="kywarn">Diese Mac-App ist zu alt dafür. Lade die neue Version aus dem Release „Häkchen für den Mac“.</small>' : HK && !HK.active ? '<small class="kywarn">Gerade von einer anderen App belegt. Wähl ein anderes Kürzel.</small>' : '<small>Öffnet die Schnelleingabe, egal welche App gerade vorne ist.</small>';
+    mac = `<li class="kyrow" id="kyMac"><span class="kyl">Neue Aufgabe von überall${st}</span><span class="kys">${r ? '<span class="kyc rec" role="status">Kürzel drücken, z. B. ⌃⌥A …</span>' : `${HK?.t ? `<kbd>${esc(HK.t)}</kbd>` : ''}${HK?.old ? '' : '<button type="button" class="btn sm" data-act="kadd" data-a="mac">Ändern</button>'}`}</span></li>`;
+  } else if (MACK && !/iPhone|iPad/.test(navigator.userAgent) && matchMedia('(any-pointer: fine)').matches) {
+    mac = '<li class="kyrow"><span class="kyl">Neue Aufgabe von überall<small>Mit der Mac-App öffnet ein Kürzel die Schnelleingabe, egal welche App gerade vorne ist. Dort kannst du es hier auch ändern.</small></span><span class="kys"><a class="btn sm" href="https://github.com/finnunterwegs/haekchen/releases/tag/mac-app" target="_blank" rel="noopener">Mac-App laden</a></span></li>';
+  }
+  return `<section class="bsec" id="kySec"><div class="bsh"><span class="bsht">Tastenkürzel</span>${def ? '' : '<button class="lnk" type="button" data-act="kreset">Zurücksetzen</button>'}</div>`
+    + (mac ? `<div class="bcard"><ul class="blist">${mac}</ul></div>` : '')
+    + `<div class="bcard${mac ? ' sobot' : ''}"><ul class="blist">${KACT.map(row).join('')}</ul></div>`
+    + `<p class="sohint">Die Tasten wirken in Häkchen, solange du nicht gerade tippst, und gelten auf allen deinen Geräten. Plus tippen und die Taste drücken; Esc bricht ab.</p></section>`;
+}
+function kStart(a) {
+  if (kRec?.a === 'mac' && a !== 'mac') nativeMsg('hotkey-resume');
+  kRec = { a }; if (a === 'mac') nativeMsg('hotkey-pause');
+  renderMain(); $('#list .kyc.rec')?.scrollIntoView({ block: 'nearest' });
+}
+function kStop(quiet) {
+  const was = kRec; kRec = null; if (!was) return;
+  if (was.a === 'mac') { clearTimeout(was.t); nativeMsg('hotkey-resume'); }
+  if (quiet) return; renderMain();
+  const f = $(`#list [data-act=kadd][data-a="${was.a}"]`); f?.focus({ preventScroll: true });
+}
+function macKeySet(e) {
+  if (!(e.metaKey || e.ctrlKey || e.altKey)) { toast('Bitte mit ⌘, ⌃ oder ⌥ kombinieren, sonst stört das Kürzel beim Tippen.'); return; }
+  if (!/^(Key[A-Z]|Digit\d|F\d{1,2}|Space|Enter|Tab|Backspace|Delete|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Comma|Period|Slash|Backslash|Backquote|IntlBackslash|Arrow(Up|Down|Left|Right)|Home|End|Page(Up|Down))$/.test(e.code)) { toast('Diese Taste kann die Mac-App nicht belegen. Bitte eine andere.'); return; }
+  const b = /^Key/.test(e.code) ? (!e.altKey && e.key.length === 1 && /\p{L}/u.test(e.key) ? e.key.toUpperCase() : e.code.slice(3)) : /^Digit/.test(e.code) ? e.code.slice(5) : KNAME[e.code] || (e.key.length === 1 && !e.altKey ? e.key.toUpperCase() : e.code);
+  const mods = [e.metaKey && 'cmd', e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift'].filter(Boolean);
+  const t = (e.ctrlKey ? '⌃' : '') + (e.altKey ? '⌥' : '') + (e.shiftKey ? '⇧' : '') + (e.metaKey ? '⌘' : '') + (b === 'Leertaste' ? ' Leertaste' : b);
+  kRec.t = setTimeout(() => { if (kRec?.a === 'mac') { kStop(); toast('Die Mac-App hat nicht geantwortet. Lade die neue Version aus dem Release „Häkchen für den Mac“.'); } }, 2500);
+  nativeMsg('hotkey:' + e.code + '|' + mods.join(',') + '|' + t);
+}
+// Taste aufnehmen: fängt den nächsten Tastendruck ab, bevor irgendetwas anderes ihn sieht
+addEventListener('keydown', e => {
+  if (!kRec) return;
+  if (S.view.k !== 'settings') { kStop(true); return; }
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.key === 'Escape') { kStop(); return; }
+  if (KONLY.includes(e.key) || e.repeat) return;
+  if (kRec.a === 'mac') { if (!kRec.t) macKeySet(e); return; }
+  const c = comboOf(e), bad = c ? kBad(c) : ''; if (!c) return;
+  if (bad) { toast(bad); return; }
+  const m = keyMap(), a = kRec.a, other = KACT.find(([x]) => x !== a && m[x].includes(c));
+  for (const [x] of KACT) m[x] = m[x].filter(y => y !== c);
+  if (!m[a].includes(c)) m[a].push(c);
+  kRec = null; keySave(m);
+  if (other) toast(`${keyLabel(c)} gehörte zu „${other[1]}“ und gilt jetzt für „${KACT.find(x => x[0] === a)[1]}“.`);
+  setTimeout(() => $(`#list [data-act=kadd][data-a="${a}"]`)?.focus({ preventScroll: true }), 0);
+}, true);
+// Klick woanders hin bricht das Aufnehmen ab
+document.addEventListener('click', e => { if (kRec && !e.target.closest?.('[data-act=kadd],.kyc.rec')) kStop(); }, true);
+
 const ARU = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6.5 10.5L12 5l5.5 5.5"/></svg>';
 const ARD = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6.5 13.5L12 19l5.5-5.5"/></svg>';
 const sideIc = k => ({ inbox: I.inbox, today: todayIcon(pd(today()).getDate()), upcoming: I.up, done: I.done, fav: I.star, proj: I.hash, filt: I.filt, lab: I.tag })[k];
@@ -4244,12 +4358,10 @@ ms.addEventListener('close', () => { if (S.open) flush('tasks/' + S.open); S.ope
 $('#addBtn').onclick = () => openQA();
 $('#fab').onclick = () => openQA();
 addEventListener('keydown', e => {
-  if (QUICK || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !S.uid) return;
+  if (QUICK || e.defaultPrevented || e.repeat || !S.uid || kRec) return;
   if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; if (document.querySelector('dialog[open]')) return;
-  const k = e.key.toLowerCase();
-  if (k === 'q' || k === 'a' || k === 'n') { e.preventDefault(); openQA(); }
-  else if (k === '/') { e.preventDefault(); if (matchMedia('(max-width: 820px)').matches) { go({ k: 'search', q: '' }); setTimeout(() => $('#mq')?.focus(), 30); } else $('#q').focus(); }
-  else if (k === 'h') go({ k: 'today' }); else if (k === 'e') go({ k: 'inbox' }); else if (k === 'd') go({ k: 'upcoming' });
+  const c = comboOf(e), a = c && keyFind(c); if (!a) return;
+  e.preventDefault(); keyRun(a, e);
 });
 addEventListener('pagehide', () => { for (const k of [...dirty]) flush(k); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) for (const k of [...dirty]) flush(k); else renderLists(); });

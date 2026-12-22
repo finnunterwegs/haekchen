@@ -28,6 +28,25 @@ let shortcuts: [Shortcut] = [
     Shortcut(id: "ctrl-opt-space", title: "⌃⌥ Leertaste", key: UInt32(kVK_Space), mods: UInt32(controlKey | optionKey)),
 ]
 
+// Tasten, wie die Web-App sie meldet (KeyboardEvent.code), als Mac-Tastencodes. Beide meinen die Stelle auf der Tastatur.
+let jsKeyCodes: [String: Int] = [
+    "KeyA": kVK_ANSI_A, "KeyB": kVK_ANSI_B, "KeyC": kVK_ANSI_C, "KeyD": kVK_ANSI_D, "KeyE": kVK_ANSI_E, "KeyF": kVK_ANSI_F,
+    "KeyG": kVK_ANSI_G, "KeyH": kVK_ANSI_H, "KeyI": kVK_ANSI_I, "KeyJ": kVK_ANSI_J, "KeyK": kVK_ANSI_K, "KeyL": kVK_ANSI_L,
+    "KeyM": kVK_ANSI_M, "KeyN": kVK_ANSI_N, "KeyO": kVK_ANSI_O, "KeyP": kVK_ANSI_P, "KeyQ": kVK_ANSI_Q, "KeyR": kVK_ANSI_R,
+    "KeyS": kVK_ANSI_S, "KeyT": kVK_ANSI_T, "KeyU": kVK_ANSI_U, "KeyV": kVK_ANSI_V, "KeyW": kVK_ANSI_W, "KeyX": kVK_ANSI_X,
+    "KeyY": kVK_ANSI_Y, "KeyZ": kVK_ANSI_Z,
+    "Digit0": kVK_ANSI_0, "Digit1": kVK_ANSI_1, "Digit2": kVK_ANSI_2, "Digit3": kVK_ANSI_3, "Digit4": kVK_ANSI_4,
+    "Digit5": kVK_ANSI_5, "Digit6": kVK_ANSI_6, "Digit7": kVK_ANSI_7, "Digit8": kVK_ANSI_8, "Digit9": kVK_ANSI_9,
+    "Space": kVK_Space, "Enter": kVK_Return, "Tab": kVK_Tab, "Backspace": kVK_Delete, "Delete": kVK_ForwardDelete,
+    "Minus": kVK_ANSI_Minus, "Equal": kVK_ANSI_Equal, "BracketLeft": kVK_ANSI_LeftBracket, "BracketRight": kVK_ANSI_RightBracket,
+    "Semicolon": kVK_ANSI_Semicolon, "Quote": kVK_ANSI_Quote, "Comma": kVK_ANSI_Comma, "Period": kVK_ANSI_Period,
+    "Slash": kVK_ANSI_Slash, "Backslash": kVK_ANSI_Backslash, "Backquote": kVK_ANSI_Grave, "IntlBackslash": kVK_ISO_Section,
+    "ArrowUp": kVK_UpArrow, "ArrowDown": kVK_DownArrow, "ArrowLeft": kVK_LeftArrow, "ArrowRight": kVK_RightArrow,
+    "Home": kVK_Home, "End": kVK_End, "PageUp": kVK_PageUp, "PageDown": kVK_PageDown,
+    "F1": kVK_F1, "F2": kVK_F2, "F3": kVK_F3, "F4": kVK_F4, "F5": kVK_F5, "F6": kVK_F6, "F7": kVK_F7, "F8": kVK_F8,
+    "F9": kVK_F9, "F10": kVK_F10, "F11": kVK_F11, "F12": kVK_F12, "F13": kVK_F13, "F14": kVK_F14, "F15": kVK_F15,
+]
+
 // MARK: - Globales Tastenkürzel (Carbon, braucht keine Bedienungshilfen-Freigabe)
 
 final class HotKey {
@@ -69,7 +88,8 @@ final class MessageProxy: NSObject, WKScriptMessageHandler {
     weak var target: AppDelegate?
     init(_ t: AppDelegate) { target = t }
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        target?.onMessage(m.body as? String ?? "")
+        guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.host == baseURL.host else { return }
+        target?.onMessage(m.body as? String ?? "", from: m.webView)
     }
 }
 
@@ -186,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var mainView: WKWebView?
     let hotKey = HotKey()
     var shortcutOK = true
+    var pauseToken = 0
     var quickLoadedAt = Date.distantPast
     var quickFailed = false
     var prevApp: NSRunningApplication?
@@ -311,12 +332,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         prevApp = nil
     }
 
-    func onMessage(_ m: String) {
+    func onMessage(_ m: String, from wv: WKWebView?) {
         switch m {
         case "close": hideQuick()
         case "added": DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.hideQuick() }
-        default: break
+        case "hotkey?": sendHotkey(to: wv)
+        case "hotkey-pause":
+            // Während man in den Einstellungen ein neues Kürzel drückt, soll das alte nicht auslösen
+            hotKey.unregister()
+            pauseToken += 1
+            let t = pauseToken
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
+                if let me = self, me.pauseToken == t { me.applyShortcut() }
+            }
+        case "hotkey-resume":
+            pauseToken += 1
+            applyShortcut()
+        default:
+            if m.hasPrefix("hotkey:") { setCustomHotkey(String(m.dropFirst(7)), from: wv) }
         }
+    }
+
+    // Eigenes Kürzel aus den Einstellungen der Web-App, Format „Code|Modifier|Anzeige“, z. B. „KeyA|ctrl,alt|⌃⌥A“
+    func setCustomHotkey(_ s: String, from wv: WKWebView?) {
+        pauseToken += 1
+        let p = s.components(separatedBy: "|")
+        guard p.count >= 3, let code = jsKeyCodes[p[0]] else { applyShortcut(); sendHotkey(to: wv, ok: false); return }
+        var mods = 0
+        for x in p[1].split(separator: ",") {
+            switch x {
+            case "cmd": mods |= cmdKey
+            case "ctrl": mods |= controlKey
+            case "alt": mods |= optionKey
+            case "shift": mods |= shiftKey
+            default: break
+            }
+        }
+        guard mods & (cmdKey | controlKey | optionKey) != 0 else { applyShortcut(); sendHotkey(to: wv, ok: false); return }
+        let title = String(p[2...].joined(separator: "|").prefix(24))
+        let prev = currentShortcut()
+        if hotKey.register(Shortcut(id: "custom", title: title, key: UInt32(code), mods: UInt32(mods))) {
+            let d = UserDefaults.standard
+            d.set("custom", forKey: "shortcut")
+            d.set(code, forKey: "hkKey")
+            d.set(mods, forKey: "hkMods")
+            d.set(title, forKey: "hkTitle")
+            shortcutOK = true
+            rebuildStatusMenu()
+            sendHotkey(to: wv, ok: true)
+        } else {
+            shortcutOK = hotKey.register(prev)
+            rebuildStatusMenu()
+            sendHotkey(to: wv, ok: false)
+        }
+    }
+
+    // Teilt der Web-App das aktuelle Kürzel mit (für die Einstellungen)
+    func sendHotkey(to wv: WKWebView?, ok: Bool = true) {
+        let info: [String: Any] = ["t": currentShortcut().title, "ok": ok, "active": shortcutOK]
+        guard let data = try? JSONSerialization.data(withJSONObject: info),
+              let json = String(data: data, encoding: .utf8) else { return }
+        let js = "window.haekchenHotkey && window.haekchenHotkey(\(json))"
+        var views: [WKWebView] = []
+        if let v = wv { views.append(v) }
+        if let v = mainView, !views.contains(where: { $0 === v }) { views.append(v) }
+        for v in views { v.evaluateJavaScript(js, completionHandler: nil) }
     }
 
     func windowDidResignKey(_ n: Notification) {
@@ -329,7 +409,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     // MARK: Hauptfenster
 
-    func showMain() {
+    func showMain(hash: String? = nil) {
+        if let h = hash, let v = mainView {
+            v.evaluateJavaScript("location.hash = '\(h)'", completionHandler: nil)
+        }
         if mainWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -342,7 +425,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             w.setFrameAutosaveName("HaekchenMain")
             let v = makeWebView()
             w.contentView = v
-            v.load(URLRequest(url: baseURL))
+            var u = baseURL
+            if let h = hash, var c = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) {
+                c.fragment = h
+                u = c.url ?? baseURL
+            }
+            v.load(URLRequest(url: u))
             mainWindow = w
             mainView = v
         }
@@ -359,7 +447,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     // MARK: Menüs
 
     func currentShortcut() -> Shortcut {
-        let id = UserDefaults.standard.string(forKey: "shortcut") ?? shortcuts[0].id
+        let d = UserDefaults.standard
+        let id = d.string(forKey: "shortcut") ?? shortcuts[0].id
+        if id == "custom", d.object(forKey: "hkKey") != nil {
+            return Shortcut(id: "custom", title: d.string(forKey: "hkTitle") ?? "Eigenes Kürzel",
+                            key: UInt32(d.integer(forKey: "hkKey")), mods: UInt32(d.integer(forKey: "hkMods")))
+        }
         return shortcuts.first { $0.id == id } ?? shortcuts[0]
     }
 
@@ -384,6 +477,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             it.state = s.id == sc.id ? .on : .off
             sub.addItem(it)
         }
+        if sc.id == "custom" {
+            let it = NSMenuItem(title: sc.title, action: nil, keyEquivalent: "")
+            it.state = .on
+            sub.addItem(it)
+        }
+        sub.addItem(.separator())
+        let own = NSMenuItem(title: "Eigenes Kürzel festlegen …", action: #selector(openShortcutSettings), keyEquivalent: "")
+        own.target = self
+        sub.addItem(own)
         let scItem = NSMenuItem(title: "Tastenkürzel: " + sc.title + (shortcutOK ? "" : " (schon belegt)"), action: nil, keyEquivalent: "")
         scItem.submenu = sub
         m.addItem(scItem)
@@ -449,6 +551,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     @objc func showQuickAction() { showQuick() }
     @objc func showMainAction() { showMain() }
+    @objc func openShortcutSettings() { showMain(hash: "settings-keys") }
 
     @objc func pickShortcut(_ sender: NSMenuItem) {
         UserDefaults.standard.set(sender.representedObject as? String, forKey: "shortcut")

@@ -1169,3 +1169,23 @@ body.sdragging,body.sdragging *{cursor:grabbing!important;user-select:none!impor
 .soar:disabled{opacity:.25;cursor:default}
 .bcard.sobot{margin-top:10px}
 .sohint{margin:8px 4px 0;color:var(--mute);font-size:13px;line-height:1.4}
+
+/* Tastenkürzel */
+.kyrow{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 10px 6px 14px;flex-wrap:wrap}
+.kyl{flex:1;min-width:140px;font-size:16px;display:flex;flex-direction:column;gap:2px}
+.kyl small{font-size:13px;color:var(--mute);line-height:1.35}
+.kyl small.kywarn{color:var(--late)}
+.kys{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.kyrow kbd,.kyc.rec{font-family:inherit;font-size:14px;font-weight:600;line-height:1;min-width:30px;height:30px;padding:0 9px;border-radius:8px;background:var(--soft);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;box-shadow:inset 0 -1px 0 var(--cl2)}
+.kyc{display:inline-flex;align-items:center;gap:0}
+.kyc kbd{border-radius:8px 0 0 8px}
+.kyx{border:0;background:var(--soft);color:var(--mute);height:30px;width:26px;border-radius:0 8px 8px 0;display:grid;place-items:center;cursor:pointer;box-shadow:inset 0 -1px 0 var(--cl2)}
+.kyx svg{width:13px;height:13px}
+.kyx:hover{color:var(--late)}
+.kyadd{border:1px dashed var(--cl2);background:none;color:var(--mute);width:30px;height:30px;border-radius:8px;display:grid;place-items:center;cursor:pointer}
+.kyadd svg{width:16px;height:16px}
+.kyadd:hover{color:var(--ink);border-color:var(--mute)}
+.kyc.rec{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc-ink);font-weight:500;padding:0 12px;animation:kyp 1.2s ease-in-out infinite}
+@keyframes kyp{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.kyc.rec{animation:none}}
+#kySec{scroll-margin-top:72px}

@@ -51,7 +51,7 @@ Im Ordner `macos/` liegt eine kleine Mac-App. Sie sitzt in der Menüleiste und �
 
 Bedienung:
 
-- Standard-Tastenkürzel ist `⌃⌥A` (Control + Option + A). Im Menüleisten-Symbol unter *Tastenkürzel* lässt sich ein anderes wählen.
+- Standard-Tastenkürzel ist `⌃⌥A` (Control + Option + A). Im Menüleisten-Symbol unter *Tastenkürzel* lässt sich ein anderes wählen, oder unter *Eigenes Kürzel festlegen …* bzw. in Häkchen unter *Einstellungen → Tastenkürzel* ein beliebiges aufnehmen.
 - `Enter` speichert und schließt das Fenster, `Esc` oder ein Klick daneben schließt es ohne Speichern.
 - Beim ersten Start öffnet sich das Hauptfenster zum Anmelden. Danach teilen sich Fenster und Pop-up die Anmeldung.
 - *Beim Anmelden öffnen* (ab macOS 13) startet Häkchen automatisch mit dem Mac.
@@ -93,6 +93,8 @@ Das Log der Action ist öffentlich lesbar, deshalb gibt sie nur die Zahl der ges
 ## Tastenkürzel
 
 `Q` neue Aufgabe · `/` suchen · `H` heute · `E` Eingang · `D` demnächst · `Esc` schließen · `Cmd`+`Enter` in der Beschreibung speichert.
+
+Alle Tasten lassen sich unter *Einstellungen → Tastenkürzel* ändern, ergänzen oder entfernen, auch mit ⌘, ⌃, ⌥ oder ⇧ kombiniert. Dazu kommen Tasten für Erledigt, Filter & Labels, Statistik, Aktivität und Einstellungen. Die Belegung gilt auf allen Geräten. In der Mac-App steht dort auch das Kürzel, das die Schnelleingabe von überall öffnet; man drückt einfach das neue.
 
 ## Schnelleingabe
 
