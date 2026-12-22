@@ -1169,9 +1169,22 @@ qaT.addEventListener('click', e => {
 });
 qaT.addEventListener('input', fillQA);
 for (const [id, k] of [['qaDue', 'due'], ['qaTime', 'time'], ['qaPrio', 'prio'], ['qaProj', 'proj'], ['qaRec', 'rec']]) $('#' + id).addEventListener('change', () => { touched[k] = 1; });
-$('#qaCancel').onclick = () => QUICK ? nativeMsg('close') : qa.close();
-qa.addEventListener('click', e => { if (e.target === qa && !QUICK) qa.close(); });
-qa.addEventListener('cancel', e => { if (QUICK) { e.preventDefault(); nativeMsg('close'); } });
+// Schließen mit angefangener Aufgabe (Schließen, daneben tippen, Esc): erst nachfragen, damit nichts aus Versehen
+// verloren geht. „Verwerfen“ leert die Felder, „Weiter schreiben“ lässt alles stehen.
+let qaAsking = false;
+async function qaClose() {
+  if (qaAsking) return;
+  if (qaT.value.trim() || qaD.value.trim()) {
+    qaAsking = true; let go = false;
+    try { go = await ask('Angefangene Aufgabe verwerfen?', 'Verwerfen', 0, 'Weiter schreiben'); } finally { qaAsking = false; }
+    if (!go) { if (qa.open) qaT.focus(); return; }
+    qaT.value = ''; qaD.value = ''; qaIgn = []; touched = {}; fillQA();
+  }
+  if (QUICK) nativeMsg('close'); else if (qa.open) qa.close();
+}
+$('#qaCancel').onclick = qaClose;
+qa.addEventListener('click', e => { if (e.target === qa && !QUICK) qaClose(); });
+qa.addEventListener('cancel', e => { e.preventDefault(); qaClose(); });
 // Die Mac-App ruft das auf, wenn sie das Pop-up zeigt
 window.haekchenQuickShow = () => { if (!S.uid) { $('#lf').hidden || (LS.get('email', '') ? $('#lPw') : $('#lEmail')).focus(); return; } openQA({}); qaT.select(); };
 qaD.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#qaf').requestSubmit(); } });
@@ -1544,7 +1557,7 @@ async function delSec(pid, sid) {
 /* ---------- Bestätigen ---------- */
 const cf = $('#cf');
 // hold: so viele ms bleibt der Bestätigen-Knopf gesperrt, damit ein schneller Doppeltipp nicht gleich zwei Fragen bestätigt
-function ask(msg, ok, hold = 0) { return new Promise(res => { const b = $('#cfOk'); $('#cfMsg').textContent = msg; b.textContent = ok || 'Löschen'; b.disabled = hold > 0; if (hold) setTimeout(() => { b.disabled = false; }, hold); cf.returnValue = ''; cf.showModal(); cf.addEventListener('close', () => { b.disabled = false; res(cf.returnValue === 'ok'); }, { once: true }); }); }
+function ask(msg, ok, hold = 0, no) { return new Promise(res => { const b = $('#cfOk'); $('#cfMsg').textContent = msg; b.textContent = ok || 'Löschen'; $('#cfNo').textContent = no || 'Abbrechen'; b.disabled = hold > 0; if (hold) setTimeout(() => { b.disabled = false; }, hold); cf.returnValue = ''; cf.showModal(); cf.addEventListener('close', () => { b.disabled = false; res(cf.returnValue === 'ok'); }, { once: true }); }); }
 
 /* ---------- Alle Aufgaben löschen ---------- */
 // Offene und erledigte Aufgaben (auch im Archiv) samt ihren Dateien. Projekte, Projekt-Kommentare, Filter und Einstellungen bleiben.
