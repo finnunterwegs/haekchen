@@ -22,7 +22,10 @@ if (QUICK) document.documentElement.classList.add('quick');
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const today = () => ymd(new Date());
+// Uhr für die Datumserkennung. Steht CLOCK, gilt dieser Zeitpunkt als jetzt (für Aufgaben vom Kurzbefehl: der Moment des Abschickens).
+let CLOCK = 0;
+const clock = () => new Date(CLOCK || Date.now());
+const today = () => ymd(clock());
 const addD = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ymd(d); };
 const addM = (s, n, day) => { const d = pd(s), dd = day || d.getDate(), t = new Date(d.getFullYear(), d.getMonth() + n, 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); t.setDate(Math.min(dd, last)); return ymd(t); };
 const diff = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
@@ -363,13 +366,14 @@ function connect(u) {
     unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, col), { includeMetadataChanges: true }, snap => {
       apply(col, snap);
       if (!snap.metadata.fromCache || snap.size) got[col] = true;
-      if (got.tasks && got.projects && !S.loaded) { S.loaded = true; clearTimeout(timer); banner(''); sweepSoon(); ptrDone(); }
+      if (got.tasks && got.projects && !S.loaded) { S.loaded = true; clearTimeout(timer); banner(''); sweepSoon(); ptrDone(); takeDrops(); }
       render();
     }, e => { clearTimeout(timer); S.loaded = true; fail(e); render(); ptrDone(); }));
   }
   // Filter und Label-Favoriten
   unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'views'), snap => { apply('views', snap); render(); }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(fb.doc(fs, 'users', u.uid, 'meta', 'push'), snap => { PUSH.doc = snap.data() || {}; if (rmd.open) remDlgFill(); remSoon(); }, e => console.error(e)));
+  watchDrops(u);
   unsubs.push(fb.onSnapshot(arcIdxRef(), snap => {
     const d = snap.data(); ARC.idx = d && d.chunks && typeof d.chunks === 'object' ? d.chunks : {}; ARC.idxReady = true;
     if (ARC.loaded || needsArc()) loadArchive(); else rebuildArc();
@@ -379,7 +383,7 @@ function connect(u) {
 }
 function disconnect() {
   for (const k of [...dirty]) flush(k);
-  unsubs.forEach(f => f()); unsubs = []; resetArc();
+  unsubs.forEach(f => f()); unsubs = []; resetArc(); resetDrop();
   PUSH.doc = {}; REM.list = []; if (NATIVE && !QUICK && REM.nkey !== '[]') { REM.nkey = '[]'; try { window.webkit?.messageHandlers?.rem?.postMessage([]); } catch {} }
   S.uid = null; S.loaded = false; S.tasks = new Map(); S.projects = new Map(); S.views = new Map(); bump();
   if ($('#dd').open) $('#dd').close();
@@ -465,7 +469,7 @@ function parse(text, ign = []) {
   cand('rec', '(?:jeden|jede|jedes)\\s+(zweiten|zweite|zweites|dritten|dritte|drittes)\\s+(tag|woche|monat|jahr)', g => RC(UNIT[g[1].toLowerCase()], /^zweit/i.test(g[0]) ? 2 : 3));
   cand('rec', '(?:jeden|every)\\s+(?:werktag|weekday)|werktags|weekdays', () => RC('wd'));
   cand('rec', '(?:jeden|jede|jedes|every)\\s+(tag|woche|monat|jahr|day|week|month|year)', g => RC(UNIT[g[0].toLowerCase()]));
-  cand('rec', '(?:jeden|every)\\s+([1-5])\\.?\\s+(' + WDRE + ')(?:\\s+im\\s+monat)?', g => { const k = +g[0], w = wd(g[1]), d = new Date(); let v = nthIn(d.getFullYear(), d.getMonth(), w, k); if (v < today()) v = nthIn(d.getFullYear(), d.getMonth() + 1, w, k); return { ...RC('mw', 1, { nth: k }), due: v }; });
+  cand('rec', '(?:jeden|every)\\s+([1-5])\\.?\\s+(' + WDRE + ')(?:\\s+im\\s+monat)?', g => { const k = +g[0], w = wd(g[1]), d = clock(); let v = nthIn(d.getFullYear(), d.getMonth(), w, k); if (v < today()) v = nthIn(d.getFullYear(), d.getMonth() + 1, w, k); return { ...RC('mw', 1, { nth: k }), due: v }; });
   cand('rec', '(?:jeden|every)\\s+(' + WDRE + ')', g => ({ ...RC('w'), due: nextWd(wd(g[0]), true) }));
   cand('rec', '(' + WDRE + ')s', g => ({ ...RC('w'), due: nextWd(wd(g[0]), true) }));
   cand('rec', 'täglich|taeglich|daily', () => RC('d'));
@@ -479,22 +483,22 @@ function parse(text, ign = []) {
   cand('due', '(?:morgen|tomorrow|tmr)' + TODRE, g => D(addD(today(), 1), tod(g[0])));
   cand('due', '(?:übernächste|übernächsten|uebernaechste|uebernaechsten)\\s+woche', () => D(addD(nextWd(1, false), 7)));
   cand('due', '(?:nächste|nächsten|naechste|naechsten|kommende|kommenden|next)\\s+(?:woche|week)', () => D(nextWd(1, false)));
-  cand('due', '(?:nächsten|naechsten|kommenden|next)\\s+(?:monat|month)', () => { const d = new Date(); return D(ymd(new Date(d.getFullYear(), d.getMonth() + 1, 1))); });
+  cand('due', '(?:nächsten|naechsten|kommenden|next)\\s+(?:monat|month)', () => { const d = clock(); return D(ymd(new Date(d.getFullYear(), d.getMonth() + 1, 1))); });
   cand('due', '(?:(nächstes|naechstes|kommendes|next)\\s+|am\\s+|this\\s+)?(?:wochenende|weekend)', g => D(nextWd(6, !g[0])));
   cand('due', 'ende\\s+der\\s+woche|end\\s+of\\s+(?:the\\s+)?week', () => D(nextWd(5, true)));
-  cand('due', 'monatsende|ende\\s+des\\s+monats|end\\s+of\\s+(?:the\\s+)?month', () => { const d = new Date(); return D(ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))); });
+  cand('due', 'monatsende|ende\\s+des\\s+monats|end\\s+of\\s+(?:the\\s+)?month', () => { const d = clock(); return D(ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))); });
   cand('due', 'in\\s+(' + NUMRE + ')\\s+(tag|tagen|days?|woche|wochen|weeks?|monat|monaten|months?|jahr|jahren|years?)', g => { const n = numW(g[0]), u = g[1].toLowerCase()[0]; if (!n) return; return D(u === 'w' ? addD(today(), 7 * n) : u === 'm' ? addM(today(), n) : u === 'j' || u === 'y' ? addM(today(), 12 * n) : addD(today(), n)); });
   // „in 2 Stunden“, „in einer halben Stunde“: ab jetzt
-  const later = min => { const d = new Date(Date.now() + min * 60e3); return D(ymd(d), pad(d.getHours()) + ':' + pad(d.getMinutes())); };
+  const later = min => { const d = new Date(clock().getTime() + min * 60e3); return D(ymd(d), pad(d.getHours()) + ':' + pad(d.getMinutes())); };
   cand('due', 'in\\s+(?:einer\\s+)?halben\\s+stunde', () => later(30));
   cand('due', 'in\\s+(' + NUMRE + ')\\s+(stunden?|std\\.?|hours?|minuten|min\\.?|minutes?|mins?)', g => { const n = numW(g[0]); return n && later(/^(st|h)/i.test(g[1]) ? n * 60 : n); });
   cand('due', '(?:(diesen|this)\\s+|am\\s+|nächsten\\s+|naechsten\\s+|kommenden\\s+|next\\s+|on\\s+)?(' + WDRE + ')' + TODRE, g => D(nextWd(wd(g[1]), !!g[0]), tod(g[2])));
-  cand('due', '(?:am\\s+)?(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2,4})?', g => { let y = g[2] ? +g[2] : new Date().getFullYear(); if (y < 100) y += 2000; const v = mkDate(y, +g[1] - 1, +g[0]); if (!v) return; return D(!g[2] && v < today() ? mkDate(y + 1, +g[1] - 1, +g[0]) : v); });
-  cand('due', 'am\\s+(\\d{1,2})\\.(\\d{1,2})', g => { const y = new Date().getFullYear(), v = mkDate(y, +g[1] - 1, +g[0]); if (!v) return; return D(v < today() ? mkDate(y + 1, +g[1] - 1, +g[0]) : v); });
+  cand('due', '(?:am\\s+)?(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2,4})?', g => { let y = g[2] ? +g[2] : clock().getFullYear(); if (y < 100) y += 2000; const v = mkDate(y, +g[1] - 1, +g[0]); if (!v) return; return D(!g[2] && v < today() ? mkDate(y + 1, +g[1] - 1, +g[0]) : v); });
+  cand('due', 'am\\s+(\\d{1,2})\\.(\\d{1,2})', g => { const y = clock().getFullYear(), v = mkDate(y, +g[1] - 1, +g[0]); if (!v) return; return D(v < today() ? mkDate(y + 1, +g[1] - 1, +g[0]) : v); });
   cand('due', '(\\d{4})-(\\d{2})-(\\d{2})', g => D(mkDate(+g[0], +g[1] - 1, +g[2])));
-  cand('due', '(?:am\\s+)?(\\d{1,2})\\.?\\s+(' + MNRE + ')\\.?(?:\\s+(\\d{4}))?', g => { const m = MN[g[1].toLowerCase()], y = g[2] ? +g[2] : new Date().getFullYear(), v = mkDate(y, m, +g[0]); if (!v) return; return D(!g[2] && v < today() ? mkDate(y + 1, m, +g[0]) : v); });
+  cand('due', '(?:am\\s+)?(\\d{1,2})\\.?\\s+(' + MNRE + ')\\.?(?:\\s+(\\d{4}))?', g => { const m = MN[g[1].toLowerCase()], y = g[2] ? +g[2] : clock().getFullYear(), v = mkDate(y, m, +g[0]); if (!v) return; return D(!g[2] && v < today() ? mkDate(y + 1, m, +g[0]) : v); });
   // „am 5.“: der nächste 5. eines Monats
-  cand('due', 'am\\s+(\\d{1,2})\\.', g => { const d = new Date(); for (let i = 0; i < 3; i++) { const t = new Date(d.getFullYear(), d.getMonth() + i, 1), v = mkDate(t.getFullYear(), t.getMonth(), +g[0]); if (v && v >= today()) return D(v); } });
+  cand('due', 'am\\s+(\\d{1,2})\\.', g => { const d = clock(); for (let i = 0; i < 3; i++) { const t = new Date(d.getFullYear(), d.getMonth() + i, 1), v = mkDate(t.getFullYear(), t.getMonth(), +g[0]); if (v && v >= today()) return D(v); } });
   cand('time', '(?:um\\s+|ab\\s+|at\\s+)?([01]?\\d|2[0-3]):([0-5]\\d)(?:\\s*uhr)?', g => ({ time: pad(+g[0]) + ':' + g[1] }));
   cand('time', '(?:um\\s+|ab\\s+)?([01]?\\d|2[0-3])(?:\\.([0-5]\\d))?\\s*uhr', g => ({ time: pad(+g[0]) + ':' + (g[1] || '00') }));
   cand('time', '(?:at\\s+)?(1[0-2]|0?[1-9])(?::([0-5]\\d))?(\\s*pm|am)', g => { let h = +g[0] % 12; if (g[2].trim().toLowerCase() === 'pm') h += 12; return { time: pad(h) + ':' + (g[1] || '00') }; });
@@ -3032,12 +3036,92 @@ function shareOpen() {
 const shr = $('#shr');
 function openShare() {
   $('#shrUrl').textContent = addUrl(); $('#shrTest').href = addUrl() + encodeURIComponent('Ausprobiert: Aufgabe per Link');
-  document.body.classList.remove('nav'); shr.showModal();
+  drMsg(''); shrFill(); document.body.classList.remove('nav'); shr.showModal();
 }
 $('#shrBtn').onclick = openShare;
 $('#shrClose').onclick = () => shr.close();
 shr.addEventListener('click', e => { if (e.target === shr) shr.close(); });
-$('#shrCopy').onclick = async () => { try { await navigator.clipboard.writeText(addUrl()); toast('Adresse kopiert'); } catch { const r = document.createRange(); r.selectNodeContents($('#shrUrl')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Adresse markiert. Jetzt kopieren.'); } };
+shr.addEventListener('click', async e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  const el = $('#' + b.dataset.copy);
+  try { await navigator.clipboard.writeText(el.textContent); toast('Kopiert'); }
+  catch { const r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Markiert. Jetzt kopieren.'); }
+});
+
+/* ---------- Eingang für den Kurzbefehl ---------- */
+// Der Kurzbefehl legt ohne Anmeldung einen Eintrag in users/<ID>/drop an. Firebase lässt das nur mit dem Schlüssel
+// aus users/<ID>/meta/drop zu (siehe firestore.rules). Häkchen macht daraus eine Aufgabe und löscht den Eintrag.
+const DROP = { key: null, ready: false, pending: false, docs: [], seen: new Set() };
+const dropKeyRef = () => fb.doc(fs, 'users', S.uid, 'meta', 'drop');
+const dropUrl = () => `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/users/${S.uid}/drop`;
+// Den Text schickt der Kurzbefehl URL-codiert. So enthält er keine Zeichen, die das JSON kaputt machen.
+const dropBody = (key, text) => JSON.stringify({ fields: { key: { stringValue: key }, text: { stringValue: text } } });
+const newDropKey = () => { const a = crypto.getRandomValues(new Uint8Array(24)); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_'); };
+function resetDrop() { Object.assign(DROP, { key: null, ready: false, pending: false, docs: [], seen: new Set() }); }
+// Firestore gibt die Anlegezeit eines Dokuments nicht offiziell heraus. Die gebündelte Version hat sie intern.
+// Fehlt sie, gilt jetzt. Mit ihr bedeutet „morgen“ den Tag nach dem Abschicken, nicht nach dem Öffnen.
+function sentAt(d) { try { const ms = d._document.createTime.toTimestamp().toMillis(); if (ms > 0 && ms <= Date.now() + 6e4) return ms; } catch {} return Date.now(); }
+function dropTask(raw, at, id, newP) {
+  let tx = String(raw || ''); try { tx = decodeURIComponent(tx); } catch {}
+  const lines = tx.replace(/\r\n?/g, '\n').split('\n').map(x => x.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  CLOCK = at;
+  try {
+    const p = parse(lines[0].slice(0, 500));
+    let project = p.proj || 'inbox';
+    if (!p.proj && p.projNew) { const k = p.projNew.toLowerCase(); project = newP.get(k) || projList().find(x => String(x.name).toLowerCase() === k)?.id || createProject(p.projNew).id; newP.set(k, project); }
+    return newTask({ id, title: p.title.slice(0, 500), desc: lines.slice(1).join('\n').slice(0, 5000), project, prio: p.prio || 4, due: p.due, time: p.time, recur: p.recur, labels: p.labels.slice(0, 20), deadline: p.deadline, order: at, created: at });
+  } finally { CLOCK = 0; }
+}
+function takeDrops() {
+  if (QUICK || !S.loaded || !S.uid || !fs) return;
+  const docs = DROP.docs.filter(d => !DROP.seen.has(d.id)).slice(0, 200);
+  if (!docs.length) return;
+  const b = fb.writeBatch(fs), made = [], newP = new Map();
+  for (const d of docs) {
+    DROP.seen.add(d.id);
+    // Gleiche ID auf jedem Gerät: Erwischen zwei Geräte denselben Eintrag, gibt es trotzdem nur eine Aufgabe.
+    const id = 'k' + d.id, t = anyTask(id) ? null : dropTask((d.data() || {}).text, sentAt(d), id, newP);
+    if (t) { made.push(t); S.tasks.set(t.id, t); b.set(fb.doc(fs, 'users', S.uid, 'tasks', t.id), strip(t)); }
+    b.delete(fb.doc(fs, 'users', S.uid, 'drop', d.id));
+  }
+  bump(); b.commit().catch(fail); render();
+  if (made.length) toast(made.length === 1 ? 'Vom Kurzbefehl: „' + made[0].title + '“' : made.length + ' Aufgaben vom Kurzbefehl');
+}
+function watchDrops(u) {
+  unsubs.push(fb.onSnapshot(dropKeyRef(), { includeMetadataChanges: true }, snap => {
+    DROP.key = snap.data()?.key || null; DROP.ready = true; DROP.pending = snap.metadata.hasPendingWrites;
+    if (shr.open) shrFill();
+  }, e => console.error(e)));
+  // Nur was der Server bestätigt: Einträge aus dem Zwischenspeicher könnten schon woanders verarbeitet sein.
+  unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'drop'), { includeMetadataChanges: true }, snap => {
+    if (snap.metadata.fromCache) return; DROP.docs = snap.docs; takeDrops();
+  }, e => console.error(e)));
+}
+function drMsg(t, k) { const m = $('#drMsg'); m.textContent = t; m.className = 'hint' + (k ? ' ' + k : ''); }
+function shrFill() {
+  const k = DROP.key;
+  $('#drNo').hidden = !DROP.ready || !!k; $('#drYes').hidden = !k;
+  if (k) { $('#drBody').textContent = dropBody(k, 'TEXT'); $('#drUrl').textContent = dropUrl(); }
+}
+const makeDropKey = () => { if (!S.uid) return; DROP.key = newDropKey(); DROP.pending = true; shrFill(); fb.setDoc(dropKeyRef(), { key: DROP.key }).catch(fail); };
+$('#drMake').onclick = makeDropKey;
+$('#drNew').onclick = async () => {
+  if (!await ask('Neuen Schlüssel erstellen? Der Kurzbefehl funktioniert dann erst wieder, wenn du darin den Text aus Schritt 5 ersetzt.', 'Neuer Schlüssel')) return;
+  makeDropKey(); drMsg('Neuer Schlüssel erstellt. Kopiere den Text aus Schritt 5 neu in den Kurzbefehl.');
+};
+// Schickt eine Aufgabe genau so wie der Kurzbefehl. Zeigt, ob die Firestore-Regeln schon passen.
+$('#drTest').onclick = async () => {
+  if (!DROP.key) return;
+  if (DROP.pending) { drMsg('Der Schlüssel wird noch gespeichert. Versuch es gleich noch einmal.'); return; }
+  drMsg('Wird geschickt …');
+  try {
+    const r = await fetch(dropUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: dropBody(DROP.key, encodeURIComponent('Ausprobiert: Aufgabe per Kurzbefehl')) });
+    if (r.ok) drMsg('Angekommen. Die Aufgabe steht gleich in deinem Eingang.', 'ok');
+    else if (r.status === 403) drMsg('Firebase lässt den Kurzbefehl noch nicht herein. Übernimm in der Firebase-Konsole unter Firestore Database → Regeln den Inhalt von firestore.rules und tippe auf „Veröffentlichen“.', 'bad');
+    else drMsg('Das hat nicht geklappt (Fehler ' + r.status + ').', 'bad');
+  } catch { drMsg('Keine Verbindung zum Internet.', 'bad'); }
+};
 
 /* ---------- Ziehen zum Sortieren ---------- */
 // Maus: einfach ziehen. Finger: kurz gedrückt halten, dann ziehen. Nach rechts ziehen macht eine Unteraufgabe.

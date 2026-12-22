@@ -471,7 +471,9 @@ html.quick .foot{padding-top:10px;padding-bottom:10px}
 /* Teilen */
 .cpy{display:flex;align-items:center;gap:8px;margin:6px 0 2px}
 .cpy code{flex:1;font-size:12.5px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:7px 9px;word-break:break-all;user-select:all;-webkit-user-select:all}
-#shr .row{margin-top:16px}#shr .row a.btn{text-decoration:none;color:inherit;margin-right:auto;padding:0 12px;min-height:40px;border-radius:10px;background:var(--soft)}
+#shr .row{margin-top:16px}#shr details{margin:16px 0 0}#shr details .row{margin-top:8px}#shr .cpy{margin:6px 0}
+#drMsg:empty{display:none}#drMsg.ok{color:var(--ok);font-weight:500}#drMsg.bad{color:var(--p2)}
+#shr .row a.btn{text-decoration:none;color:inherit;margin-right:auto;padding:0 12px;min-height:40px;border-radius:10px;background:var(--soft)}
 /* Ziehen zum Sortieren */
 body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
 .task.dgsrc{display:none}

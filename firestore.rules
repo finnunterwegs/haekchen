@@ -5,5 +5,15 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Eingang für den iPhone-Kurzbefehl: Hier darf man ohne Anmeldung neue Einträge anlegen, aber nur mit dem
+    // geheimen Schlüssel aus users/<ID>/meta/drop. Lesen, ändern und löschen kann nur die Person selbst (Regel oben).
+    match /users/{uid}/drop/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['key', 'text'])
+        && request.resource.data.key is string
+        && request.resource.data.key.size() >= 24
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 60000
+        && get(/databases/$(database)/documents/users/$(uid)/meta/drop).data.key == request.resource.data.key;
+    }
   }
 }

@@ -381,24 +381,44 @@ try { if (sessionStorage.getItem('hk.ptr')) { sessionStorage.removeItem('hk.ptr'
 <dialog id="shr" aria-labelledby="shrH">
  <div class="pad">
   <h3 id="shrH">Aus anderen Apps hinzufügen</h3>
-  <p>Mit einem Kurzbefehl schickst du Links und Texte aus Safari, Mail oder Notizen über das Teilen-Menü an Häkchen. Die Schnelleingabe öffnet sich dann schon ausgefüllt.</p>
-  <h4>iPhone und iPad: Kurzbefehl anlegen</h4>
-  <ol>
-   <li>Die App „Kurzbefehle“ öffnen und auf <b>+</b> tippen.</li>
-   <li>Oben auf den Namen tippen, „Umbenennen“ wählen und <b>Zu Häkchen</b> eintragen.</li>
-   <li>Auf das <b>ⓘ</b> tippen und <b>Im Share-Sheet anzeigen</b> einschalten.</li>
-   <li>Oben im Kurzbefehl bei „Wenn keine Eingabe vorhanden ist“ <b>Nach Text fragen</b> wählen. Dann klappt er auch per Siri und vom Home-Bildschirm.</li>
-   <li>Die Aktion <b>URL codieren</b> hinzufügen. Sie bekommt die Kurzbefehleingabe.</li>
-   <li>Die Aktion <b>Text</b> hinzufügen. Diese Adresse eintragen und direkt dahinter die Variable <b>URL-codierter Text</b> einsetzen:
-    <div class="cpy"><code id="shrUrl"></code><button type="button" class="btn" id="shrCopy">Kopieren</button></div></li>
-   <li>Die Aktion <b>URLs öffnen</b> hinzufügen. Fertig.</li>
-  </ol>
-  <p class="hint">Der Kurzbefehl öffnet Häkchen in Safari. Melde dich dort einmal an. Mit „Hey Siri, Zu Häkchen“ kannst du Aufgaben auch diktieren.</p>
+  <p>Mit einem Kurzbefehl schickst du Links und Texte aus Safari, Mail oder Notizen über das Teilen-Menü an Häkchen.</p>
+  <h4>iPhone und iPad</h4>
+  <p>Der Kurzbefehl legt die Aufgabe direkt in deinem Eingang an, ohne Safari zu öffnen. Datum, #Projekt, @Label und p1 erkennt Häkchen wie in der Schnelleingabe.</p>
+  <div class="rmb" id="drNo" hidden><button type="button" class="pri" id="drMake">Kurzbefehl einrichten</button></div>
+  <div id="drYes" hidden>
+   <ol>
+    <li>Die App „Kurzbefehle“ öffnen und auf <b>+</b> tippen. Oben auf den Namen tippen, „Umbenennen“ wählen und <b>Zu Häkchen</b> eintragen.</li>
+    <li>Auf das <b>ⓘ</b> tippen und <b>Im Share-Sheet anzeigen</b> einschalten.</li>
+    <li>Oben bei „Wenn es keine Eingabe gibt“ auf <b>Fortfahren</b> tippen und <b>Anfordern</b> wählen. Dann fragt der Kurzbefehl per Siri und vom Home-Bildschirm nach der Aufgabe.</li>
+    <li>Die Aktion <b>URL codieren</b> hinzufügen. Sie bekommt die Kurzbefehleingabe.</li>
+    <li>Die Aktion <b>Text</b> hinzufügen und diesen Text einsetzen:
+     <div class="cpy"><code id="drBody"></code><button type="button" class="btn" data-copy="drBody">Kopieren</button></div>
+     Dann im Text auf das Wort <b>TEXT</b> doppelt tippen, damit es markiert ist, und über der Tastatur die Variable <b>Text der codierten URL</b> wählen.</li>
+    <li>Die Aktion <b>Inhalte von URL abrufen</b> hinzufügen. Auf das blasse „URL“ tippen und diese Adresse einsetzen:
+     <div class="cpy"><code id="drUrl"></code><button type="button" class="btn" data-copy="drUrl">Kopieren</button></div>
+     Dann die weiteren Optionen der Aktion aufklappen: <b>Methode</b> auf POST stellen. Unter <b>Header</b> einen Header hinzufügen: Schlüssel <b>Content-Type</b>, Text <b>application/json</b>. <b>Anfragetext</b> auf Datei stellen und als Datei die Variable <b>Text</b> wählen.</li>
+    <li>Die Aktion <b>Mitteilung anzeigen</b> hinzufügen, zum Beispiel mit „An Häkchen geschickt“. Fertig.</li>
+   </ol>
+   <p class="hint">Die Aufgabe erscheint, sobald Häkchen auf einem deiner Geräte offen ist. Mit „Hey Siri, Zu Häkchen“ kannst du sie auch diktieren.</p>
+   <p class="hint">Der Schlüssel im Text erlaubt nur, Aufgaben in deinen Eingang zu legen. Lesen oder ändern kann damit niemand etwas. Ein neuer Schlüssel macht den alten ungültig. Ersetze danach den Text aus Schritt 5 im Kurzbefehl.</p>
+   <p class="hint" id="drMsg" role="status"></p>
+   <div class="rmb"><button type="button" class="btn" id="drNew">Neuer Schlüssel</button><button type="button" class="btn" id="drTest">Ausprobieren</button></div>
+  </div>
+  <details class="fdhelp"><summary>Stattdessen die Schnelleingabe in Safari öffnen</summary>
+   <p>So prüfst du die Aufgabe vor dem Speichern. Wie oben, nur ab Schritt 5 anders:</p>
+   <ol>
+    <li>Die Aktion <b>Text</b> hinzufügen, diese Adresse eintragen und direkt dahinter die Variable <b>Text der codierten URL</b> einsetzen:
+     <div class="cpy"><code id="shrUrl"></code><button type="button" class="btn" data-copy="shrUrl">Kopieren</button></div></li>
+    <li>Die Aktion <b>URL öffnen</b> hinzufügen. Sie öffnet die Variable <b>Text</b>.</li>
+   </ol>
+   <p>Häkchen öffnet sich dann in Safari. Melde dich dort einmal an.</p>
+   <div class="row"><a class="btn" id="shrTest" href="./">Ausprobieren</a></div>
+  </details>
   <h4>Android</h4>
   <p>Installiere Häkchen in Chrome als App. Danach steht es direkt im Teilen-Menü.</p>
   <h4>Mac</h4>
   <p>In der Menüleisten-App öffnet dein Tastenkürzel die Schnelleingabe.</p>
-  <div class="row"><a class="btn" id="shrTest" href="./">Ausprobieren</a><button type="button" class="pri" id="shrClose">Fertig</button></div>
+  <div class="row"><button type="button" class="pri" id="shrClose">Fertig</button></div>
  </div>
 </dialog>
 
