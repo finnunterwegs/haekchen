@@ -11,20 +11,45 @@ permissions:
 
 jobs:
   build:
-    # Intel-Rechner: Bei den Apple-Chip-Rechnern (macos-latest) hatte GitHub wiederholt keine Kapazität frei.
-    # build.sh baut trotzdem eine Universal-App für Apple-Chips und Intel.
-    runs-on: macos-15-intel
+    # GitHub hat bei einzelnen Mac-Rechnern immer wieder keine Kapazität frei („not acquired by Runner“).
+    # Darum bauen ein Intel- und ein Apple-Chip-Rechner parallel; veröffentlicht wird, was zuerst da ist.
+    # build.sh baut auf beiden dieselbe Universal-App für Apple-Chips und Intel.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Bauen
         run: ./macos/build.sh
       - name: Zippen
         run: cd macos/build && ditto -c -k --sequesterRsrc --keepParent "Häkchen.app" "$GITHUB_WORKSPACE/Haekchen-macOS.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.os }}
+          path: Haekchen-macOS.zip
+          retention-days: 3
+
+  release:
+    needs: build
+    # Auch wenn einer der beiden Rechner nie zugeteilt wurde
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
       - name: Als Release „mac-app“ veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete mac-app --yes --cleanup-tag || true
-          gh release create mac-app Haekchen-macOS.zip --target "$GITHUB_SHA" \
+          zip=$(ls dl/app-macos-15-intel/Haekchen-macOS.zip dl/app-macos-15/Haekchen-macOS.zip 2>/dev/null | head -n 1 || true)
+          if [ -z "$zip" ]; then echo "Kein Mac-Rechner hat die App gebaut. Bitte den Lauf später neu starten."; exit 1; fi
+          echo "Veröffentliche $zip"
+          cp "$zip" Haekchen-macOS.zip
+          gh release delete mac-app --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create mac-app Haekchen-macOS.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Häkchen für den Mac" \
             --notes "Menüleisten-App mit Tastenkürzel für die Schnelleingabe. Gebaut aus ${GITHUB_SHA::7}. Installation: siehe README."
