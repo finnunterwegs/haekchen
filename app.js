@@ -447,17 +447,28 @@ async function trashRestore(id) {
   for (const m of p.moved || []) { const c = S.tasks.get(m.id); if (c && (c.project || 'inbox') === (m.from || 'inbox') && !c.section && S.projects.has(m.project)) items.push(['tasks', { ...c, project: m.project, section: m.section && secsOf(S.projects.get(m.project)).some(x => x.id === m.section) ? m.section : null }]); }
   const ids = new Set((p.tasks || []).map(t => t.id));
   for (const o of p.tasks || []) items.push(['tasks', trFix(o, ids)]);
-  let lost = 0;
-  for (const x of p.notes || []) { const t = S.tasks.get(x.tid); if (t) { if (!notesOf(t).some(n => n.id === x.n.id)) items.push(['tasks', { ...t, notes: mergeNotes(t, [x.n]) }]); } else lost++; }
+  let lost = 0; const nt = new Map(), arcFix = new Map();
+  if ((p.notes || []).some(x => !S.tasks.has(x.tid)) && ARC.idxReady) await loadArchive();
+  for (const x of p.notes || []) {
+    // Vom automatischen Aufräumen zurückgeholte Anhänge nicht gleich wieder wegräumen
+    const xn = p.auto && x.n.file ? { ...x.n, file: { ...x.n.file, keep: true } } : x.n;
+    const fix = t => { const ex = notesOf(t).find(n => n.id === xn.id); if (!ex) return { ...t, notes: mergeNotes(t, [xn]) }; if (xn.file && !ex.file) return { ...t, notes: notesOf(t).map(n => n.id === xn.id ? { ...n, file: xn.file } : n) }; return t; };
+    const live = nt.get(x.tid) || S.tasks.get(x.tid);
+    if (live) nt.set(x.tid, fix(live));
+    else if (ARC.tasks.has(x.tid)) { const prev = arcFix.get(x.tid); arcFix.set(x.tid, prev ? t => fix(prev(t)) : fix); }
+    else lost++;
+  }
+  for (const t of nt.values()) items.push(['tasks', t]);
   for (const [c, o] of items) { const k = c + '/' + o.id; clearTimeout(timers.get(k)); timers.delete(k); dirty.delete(k); }
   await bulkPut(items.map(([c, o]) => [c, o]));
   if (p.arc?.length && ARC.idxReady) { await loadArchive(); await addToArchive(p.arc.filter(t => !S.tasks.has(t.id) && !ARC.tasks.has(t.id)), false); }
+  if (arcFix.size) await arcUpdate(arcFix);
   trashDrop(id); toolsKey = ''; render();
-  toast(lost ? 'Wiederhergestellt. ' + (lost === 1 ? 'Ein Kommentar gehörte' : lost + ' Kommentare gehörten') + ' zu einer Aufgabe, die es nicht mehr gibt.' : 'Wiederhergestellt: ' + h.t);
+  toast(lost ? 'Wiederhergestellt. ' + (lost === 1 ? (p.fileOnly ? 'Ein Anhang gehörte' : 'Ein Kommentar gehörte') : lost + (p.fileOnly ? ' Anhänge gehörten' : ' Kommentare gehörten')) + ' zu einer Aufgabe, die es nicht mehr gibt.' : 'Wiederhergestellt: ' + h.t);
   return true;
 }
 let trPurgeT = 0;
-function trChanged() { if (typeof trd !== 'undefined' && trd.open) trFill(); if (S.view?.k === 'settings') { const b = document.querySelector('[data-act=trash] .cnt'); if (b) b.textContent = trList().length || ''; } }
+function trChanged() { if (typeof trd !== 'undefined' && trd.open) trFill(); if (typeof fld !== 'undefined' && fld.open && flTab === 'trash') flFill(); if (S.view?.k === 'settings') { const b = document.querySelector('[data-act=trash] .cnt'); if (b) b.textContent = trList().length || ''; } }
 
 function fail(e) {
   const c = e && e.code;
@@ -498,7 +509,7 @@ function connect(u) {
   unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'trash'), snap => {
     TR.docs = new Map(snap.docs.map(d => [d.id, d.data()])); TR.ready = true; trChanged();
     // Aufräumen: 5 Sekunden nach dem ersten Laden, danach stündlich (nicht bei jeder Änderung neu verschieben)
-    if (!trPurgeT) trPurgeT = setTimeout(function run() { trashPurge(); trPurgeT = setTimeout(run, 36e5); }, 5000);
+    if (!trPurgeT) trPurgeT = setTimeout(function run() { trashPurge(); flAutoRun(); trPurgeT = setTimeout(run, 36e5); }, 5000);
   }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(fb.collection(fs, 'users', u.uid, 'inbox'), snap => { INBX.list = snap.docs.map(d => [d.id, d.data()]); inboxRun(); }, e => console.error(e)));
   unsubs.push(fb.onSnapshot(fb.doc(fs, 'users', u.uid, 'meta', 'push'), snap => { PUSH.doc = snap.data() || {}; if (rmd.open) remDlgFill(); remSoon(); }, e => console.error(e)));
@@ -928,7 +939,7 @@ function renderMain() {
       + keysHtml()
       + `<section class="bsec"><div class="bsh"><span class="bsht">Wischen in Listen</span></div><div class="bcard"><ul class="blist">${swSel('r', 'Nach rechts wischen')}${swSel('l', 'Nach links wischen')}</ul></div></section>`
       + `<section class="bsec"><div class="bsh"><span class="bsht">App</span></div><div class="bcard"><ul class="blist">${act('rm', I.bell, 'Erinnerungen')}${act('shr', I.share, 'Aus anderen Apps hinzufügen')}${$('#instBtn').hidden ? '' : act('inst', I.phone, 'Als App installieren')}</ul></div></section>`
-      + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${act('autobk', BXI, 'Automatische Sicherungen')}<li><button class="nv" type="button" data-act="trash">${I.trash}<span>Papierkorb</span><span class="cnt">${trList().length || ''}</span></button></li><li><button class="nv danger" type="button" data-act="wipe">${I.trash}<span>Alle Aufgaben löschen</span></button></li><li><button class="nv danger" type="button" data-act="wipeall">${I.trash}<span>Alles löschen, auch Projekte</span></button></li></ul></div></section>`;
+      + `<section class="bsec"><div class="bsh"><span class="bsht">Daten</span></div><div class="bcard"><ul class="blist">${act('bk', I.save, 'Daten sichern &amp; importieren')}${act('td', I.imp, 'Aus Todoist übernehmen')}${act('autobk', BXI, 'Automatische Sicherungen')}${act('files', I.file, 'Anhänge')}<li><button class="nv" type="button" data-act="trash">${I.trash}<span>Papierkorb</span><span class="cnt">${trList().length || ''}</span></button></li><li><button class="nv danger" type="button" data-act="wipe">${I.trash}<span>Alle Aufgaben löschen</span></button></li><li><button class="nv danger" type="button" data-act="wipeall">${I.trash}<span>Alles löschen, auch Projekte</span></button></li></ul></div></section>`;
   } else if (v.k === 'search') {
     title = 'Suchen'; sub = v.q ? '„' + v.q + '“' : ''; tk = 'search';
     tools = `<label class="msrch">${I.search}<input id="mq" type="search" placeholder="Aufgaben und Projekte" aria-label="Aufgaben und Projekte durchsuchen" autocomplete="off" enterkeyhint="search" value="${esc(v.q)}"></label>`;
@@ -1262,6 +1273,7 @@ $('#list').addEventListener('click', e => {
   if (act === 'wipe' || act === 'wipeall') { wipeAll(act === 'wipeall'); return; }
   if (act === 'trash') { openTrash(); return; }
   if (act === 'autobk') { openAuto(); return; }
+  if (act === 'files') { openFiles(); return; }
   if (act === 'gostats') { go({ k: 'stats' }); return; }
   if (act === 'goact') { go({ k: 'act' }); return; }
   if (act === 'pcopen') { openPc(a.dataset.p); return; }
@@ -1606,7 +1618,7 @@ function normNotes(a) {
   return a.filter(n => n && okId(n.id)).slice(0, 300).map(n => {
     const o = { id: n.id, text: typeof n.text === 'string' ? n.text.slice(0, 15000) : '', at: typeof n.at === 'number' ? n.at : Date.now() };
     const f = n.file;
-    if (f && (okId(f.id) || httpsUrl(f.url))) o.file = { ...(okId(f.id) ? { id: f.id, n: Number.isInteger(f.n) && f.n > 0 && f.n < 60 ? f.n : 1 } : {}), ...(httpsUrl(f.url) ? { url: f.url } : {}), ...(f.gone === true ? { gone: true } : {}), name: String(f.name || 'Datei').slice(0, 200), type: String(f.type || '').slice(0, 100), size: typeof f.size === 'number' ? f.size : 0 };
+    if (f && (okId(f.id) || httpsUrl(f.url))) o.file = { ...(okId(f.id) ? { id: f.id, n: Number.isInteger(f.n) && f.n > 0 && f.n < 60 ? f.n : 1 } : {}), ...(httpsUrl(f.url) ? { url: f.url } : {}), ...(f.gone === true ? { gone: true } : {}), ...(f.keep === true ? { keep: true } : {}), name: String(f.name || 'Datei').slice(0, 200), type: String(f.type || '').slice(0, 100), size: typeof f.size === 'number' ? f.size : 0 };
     return o;
   }).filter(n => n.text || n.file);
 }
@@ -1853,7 +1865,7 @@ async function wipeAll(full = false) {
 
 /* ---------- Papierkorb (Ansicht) ---------- */
 const trd = $('#trd');
-const TRI = { task: I.check, proj: I.proj || I.browse, sec: I.sec, note: I.note, wipe: I.trash, import: I.imp };
+const TRI = { task: I.check, proj: I.proj || I.browse, sec: I.sec, note: I.note, wipe: I.trash, import: I.imp, file: I.file };
 const trAgo = at => { const d = Math.floor((Date.now() - at) / 864e5); return d <= 0 ? 'heute' : d === 1 ? 'gestern' : 'vor ' + d + ' Tagen'; };
 function trFill() {
   const xs = trList();
@@ -1877,6 +1889,107 @@ $('#trEmpty').onclick = async () => {
   for (const e of xs) trashDrop(e.id, true);
 };
 $('#trClose').onclick = () => trd.close();
+
+/* ---------- Anhänge: Übersicht, Anhang-Papierkorb, automatisch aufräumen ---------- */
+// Alle Anhänge aus offenen, erledigten und archivierten Aufgaben, sortierbar. Löschen legt den Anhang in den
+// Papierkorb (Art „file“), dort bleibt er 30 Tage. Anhänge erledigter Aufgaben wandern 30 Tage nach dem Abhaken
+// automatisch dorthin (abschaltbar). Der Kommentartext bleibt dabei stehen.
+const fld = $('#fld'), FL_DAYS = 30; let flTab = 'all', flAutoBusy = false;
+const flAutoOn = () => S.views.get('fileprefs')?.auto !== false;
+const flKeep = f => f && !f.gone && (f.id || f.url);
+function flAll() {
+  const out = [], seen = new Set();
+  for (const t of [...all(), ...arcOnly()]) for (const n of notesOf(t)) if (flKeep(n.file) && !seen.has(t.id + '/' + n.id)) { seen.add(t.id + '/' + n.id); out.push({ t, n, f: n.file }); }
+  return out;
+}
+// Kommentare ohne Anhang; ein Kommentar, der nur aus dem Anhang bestand, fällt weg
+const noteStrip = (t, ids) => notesOf(t).flatMap(x => { if (!ids.has(x.id)) return [x]; if (!x.text) return []; const { file, ...rest } = x; return [rest]; });
+function flTrashFiles(e) {
+  const p = trashData(e.id); if (!p) return [];
+  const out = []; for (const t of [...(p.tasks || []), ...(p.arc || [])]) for (const n of notesOf(t)) if (n.file) out.push(n.file);
+  for (const x of p.notes || []) if (x.n?.file) out.push(x.n.file);
+  return out;
+}
+const flTrash = () => trList().filter(e => e.k === 'file' || (e.fl || []).length);
+const flWhere = t => (t.done ? 'erledigt' + (t.doneAt ? ' ' + trAgo(t.doneAt) : '') : 'offen') + ' · ' + (isInbox(t) ? 'Eingang' : S.projects.get(t.project)?.name || 'Projekt');
+function flFill() {
+  const A = flAll(), T = flTrash(), sum = xs => xs.reduce((a, f) => a + (f.size || 0), 0), TF = T.map(e => ({ e, fs: flTrashFiles(e) }));
+  const tSize = sum(TF.flatMap(x => x.fs)), aSize = sum(A.map(x => x.f));
+  $('#flSum').textContent = (A.length ? pl(A.length, 'Anhang', 'Anhänge') + (aSize ? ', zusammen ' + sizeTxt(aSize) : '') : 'Keine Anhänge in deinen Aufgaben') + (T.length ? ' · im Papierkorb ' + (sizeTxt(tSize) || pl(T.length, 'Eintrag', 'Einträge')) : '') + '.';
+  $('#flTabA .cnt').textContent = A.length || ''; $('#flTabT .cnt').textContent = T.length || '';
+  for (const b of fld.querySelectorAll('[data-fltab]')) b.setAttribute('aria-selected', String(b.dataset.fltab === flTab));
+  $('#flBar').hidden = flTab !== 'all' || A.length < 2;
+  if (flTab === 'all') {
+    const so = $('#flSort').value, col = new Intl.Collator('de');
+    const cmp = { size: (a, b) => (b.f.size || 0) - (a.f.size || 0), date: (a, b) => (b.n.at || 0) - (a.n.at || 0), name: (a, b) => col.compare(a.f.name || '', b.f.name || ''), task: (a, b) => col.compare(a.t.title || '', b.t.title || '') || (b.f.size || 0) - (a.f.size || 0) }[so] || (() => 0);
+    $('#flL').innerHTML = A.length ? A.sort(cmp).map(({ t, n, f }) => `<li data-task="${esc(t.id)}" data-nid="${esc(n.id)}"><button type="button" class="flo" data-fl="open" title="Aufgabe öffnen"><span class="tri">${I.file}</span><span class="trt"><b>${esc(f.name || 'Datei')}</b><small>${f.id ? esc(sizeTxt(f.size) || '–') : 'Link'} · „${esc((t.title || 'Ohne Titel').slice(0, 80))}“ · ${esc(flWhere(t))}</small></span></button><button type="button" class="trx" data-fl="del" aria-label="Anhang ${esc(f.name || 'Datei')} löschen" title="In den Papierkorb">${I.trash}</button></li>`).join('')
+      : '<li class="tre">Noch keine Anhänge. Sie entstehen, wenn du einer Aufgabe im Kommentar eine Datei anhängst.</li>';
+  } else {
+    $('#flL').innerHTML = TF.length ? TF.map(({ e, fs }) => {
+      const left = Math.max(1, TR_DAYS - Math.floor((Date.now() - e.at) / 864e5)), names = fs.map(f => f.name || 'Datei'), sz = sizeTxt(fs.reduce((a, f) => a + (f.size || 0), 0));
+      return `<li data-tid="${esc(e.id)}"><span class="tri">${TRI[e.k] || I.trash}</span><span class="trt"><b>${esc(e.t)}</b><small>${e.k === 'file' || !names.length ? '' : esc(names.slice(0, 3).join(', ') + (names.length > 3 ? ' und ' + (names.length - 3) + ' weitere' : '')) + ' · '}${sz ? esc(sz) + ' · ' : ''}gelöscht ${trAgo(e.at)} · noch ${left === 1 ? '1 Tag' : left + ' Tage'}</small></span><button type="button" class="sec" data-fl="back">Zurückholen</button><button type="button" class="trx" data-fl="purge" aria-label="Endgültig löschen" title="Endgültig löschen">${I.x}</button></li>`;
+    }).join('') : '<li class="tre">Im Anhang-Papierkorb liegt nichts.</li>';
+  }
+  $('#flAuto').checked = flAutoOn();
+}
+async function openFiles(tab) {
+  document.body.classList.remove('nav'); flTab = tab || 'all'; $('#flL').innerHTML = '<li class="tre">Lade …</li>'; $('#flSum').textContent = '';
+  if (!fld.open) fld.showModal();
+  await loadArchive(); if (fld.open) flFill();
+}
+function flDel(t, n) {
+  const gid = trashAdd('file', 'Anhang „' + (n.file.name || 'Datei') + '“ aus „' + (t.title || 'Ohne Titel') + '“', { notes: [{ tid: t.id, n: copy(n) }], fileOnly: true }), ids = new Set([n.id]);
+  if (S.tasks.has(t.id)) put('tasks', { ...S.tasks.get(t.id), notes: noteStrip(S.tasks.get(t.id), ids) });
+  else arcUpdate(new Map([[t.id, x => ({ ...x, notes: noteStrip(x, ids) })]])).then(() => { if (fld.open) flFill(); render(); });
+  toast('Anhang liegt im Papierkorb', { label: 'Rückgängig', fn: () => { if (gid) trashRestore(gid).then(() => { if (fld.open) flFill(); }); } });
+}
+// Anhänge von Aufgaben, die seit 30 Tagen erledigt sind, in den Papierkorb legen. Läuft höchstens alle 6 Stunden je Gerät.
+async function flAutoRun(force) {
+  if (flAutoBusy || QUICK || !S.loaded || !S.uid || !fs || !TR.ready || !flAutoOn() || !ARC.idxReady) return 0;
+  const lk = 'flAutoAt.' + S.uid; if (!force && LS.get(lk, 0) > Date.now() - 6 * 36e5) return 0;
+  flAutoBusy = true;
+  try {
+    await loadArchive(); LS.set(lk, Date.now());
+    const cut = Date.now() - FL_DAYS * 864e5, due = n => n.file?.id && !n.file.gone && !n.file.keep;
+    const ts = [...all(), ...arcOnly()].filter(t => t.done && t.doneAt && t.doneAt < cut && notesOf(t).some(due));
+    if (!ts.length) return 0;
+    const live = [], arcFns = new Map(); let nf = 0;
+    for (const t of ts) {
+      const ns = notesOf(t).filter(due), ids = new Set(ns.map(n => n.id)); nf += ns.length;
+      trashAdd('file', (ns.length === 1 ? 'Anhang „' + (ns[0].file.name || 'Datei') + '“' : ns.length + ' Anhänge') + ' aus „' + (t.title || 'Ohne Titel') + '“ (seit 30 Tagen erledigt)', { notes: ns.map(n => ({ tid: t.id, n: copy(n) })), fileOnly: true, auto: true });
+      if (S.tasks.has(t.id)) live.push(['tasks', { ...S.tasks.get(t.id), notes: noteStrip(S.tasks.get(t.id), ids) }]);
+      else arcFns.set(t.id, x => ({ ...x, notes: noteStrip(x, ids) }));
+    }
+    if (live.length) await bulkPut(live);
+    if (arcFns.size) await arcUpdate(arcFns);
+    render(); if (fld.open) flFill();
+    toast(pl(nf, 'Anhang', 'Anhänge') + ' von Aufgaben, die seit 30 Tagen erledigt sind, ' + (nf === 1 ? 'liegt' : 'liegen') + ' jetzt im Papierkorb.', { label: 'Ansehen', fn: () => openFiles('trash') });
+    return nf;
+  } catch (e) { console.error(e); return 0; } finally { flAutoBusy = false; }
+}
+fld.addEventListener('click', async e => {
+  if (e.target === fld) { fld.close(); return; }
+  const tb = e.target.closest('[data-fltab]'); if (tb) { flTab = tb.dataset.fltab; flFill(); return; }
+  const b = e.target.closest('[data-fl]'); if (!b) return; const li = b.closest('li');
+  if (b.dataset.fl === 'open' || b.dataset.fl === 'del') {
+    const id = li.dataset.task, t = anyTask(id), n = t && notesOf(t).find(x => x.id === li.dataset.nid); if (!t || !n) { flFill(); return; }
+    if (b.dataset.fl === 'del') { flDel(t, n); flFill(); return; }
+    if (!S.tasks.has(id) && !unarchive(id)) { toast('Die Aufgabe lässt sich gerade nicht öffnen.'); return; }
+    fld.close(); openDetail(id); return;
+  }
+  const tid = li?.dataset.tid, h = tid && TR.docs.get(tid); if (!h) return;
+  if (b.dataset.fl === 'back') { b.disabled = true; if (!await trashRestore(tid)) b.disabled = false; flFill(); }
+  else if (b.dataset.fl === 'purge' && await ask('„' + h.t + '“ endgültig löschen? Das lässt sich nicht mehr rückgängig machen.', 'Endgültig löschen')) { trashDrop(tid, true); flFill(); }
+});
+$('#flSort').value = LS.get('flSort', 'size');
+$('#flSort').addEventListener('change', () => { LS.set('flSort', $('#flSort').value); flFill(); });
+$('#flAuto').addEventListener('change', async e => {
+  const on = e.target.checked, d = S.views.get('fileprefs');
+  put('views', { ...(d || {}), id: 'fileprefs', kind: 'fileprefs', auto: on });
+  if (on) { const n = await flAutoRun(true); if (!n) toast('Eingeschaltet. Gerade hat keine Aufgabe, die seit 30 Tagen erledigt ist, Anhänge.'); }
+  else toast('Ausgeschaltet. Anhänge erledigter Aufgaben bleiben, bis du sie löschst.');
+});
+$('#flClose').onclick = () => fld.close();
 
 /* ---------- Sicherung ---------- */
 const bk = $('#bk');

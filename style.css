@@ -1189,3 +1189,17 @@ body.sdragging,body.sdragging *{cursor:grabbing!important;user-select:none!impor
 @keyframes kyp{50%{opacity:.6}}
 @media (prefers-reduced-motion:reduce){.kyc.rec{animation:none}}
 #kySec{scroll-margin-top:72px}
+
+/* Anhänge */
+.fltabs{display:flex;gap:4px;margin:12px 0 0;padding:3px;border-radius:12px;background:var(--soft)}
+.fltabs button{flex:1;min-height:36px;border:0;border-radius:9px;background:none;color:var(--mute);font-size:14px;font-weight:500;cursor:pointer}
+.fltabs button[aria-selected=true]{background:var(--cardb);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.08)}
+.fltabs .cnt{color:var(--mute);font-weight:400;margin-left:2px}
+.flbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px;font-size:14px;color:var(--mute)}
+.flbar select{min-height:34px;border-radius:10px;background:var(--soft);border:0;font-size:14px;padding:0 8px;color:var(--ink)}
+.fll{margin-top:6px}
+.fll .flo{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;padding:4px 6px;margin:-4px -6px;border-radius:10px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.fll .flo:hover{background:var(--hov)}
+.fll .flo .trt small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flauto{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:14px;color:var(--mute);line-height:1.4;cursor:pointer}
+.flauto input{margin-top:2px;width:18px;height:18px;accent-color:var(--acc);flex:none}

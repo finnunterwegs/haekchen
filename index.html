@@ -359,6 +359,18 @@ try { if (sessionStorage.getItem('hk.ptr')) { sessionStorage.removeItem('hk.ptr'
  </div>
 </dialog>
 
+<dialog id="fld" aria-labelledby="fldH">
+ <div class="pad">
+  <h3 id="fldH">Anhänge</h3>
+  <p id="flSum" class="hint" role="status"></p>
+  <div class="fltabs" role="tablist" aria-label="Ansicht"><button type="button" role="tab" id="flTabA" data-fltab="all" aria-selected="true">In Aufgaben <span class="cnt"></span></button><button type="button" role="tab" id="flTabT" data-fltab="trash" aria-selected="false">Papierkorb <span class="cnt"></span></button></div>
+  <div class="flbar" id="flBar"><label for="flSort">Sortieren</label><select id="flSort"><option value="size">Größte zuerst</option><option value="date">Neueste zuerst</option><option value="name">Nach Name</option><option value="task">Nach Aufgabe</option></select></div>
+  <ul id="flL" class="trl fll"></ul>
+  <label class="flauto"><input type="checkbox" id="flAuto"><span>Anhänge von Aufgaben, die seit 30 Tagen erledigt sind, automatisch in den Papierkorb legen. Dort bleiben sie weitere 30 Tage.</span></label>
+  <div class="row"><button type="button" class="pri" id="flClose">Fertig</button></div>
+ </div>
+</dialog>
+
 <dialog id="trd" aria-label="Papierkorb">
  <div class="pad">
   <h3>Papierkorb</h3>
